@@ -70,6 +70,22 @@ the app and your OpenAI key.
 - Calls are stored with OpenAI and appended to `data/logs/ai.jsonl`.
 - Set a spend limit on the key before sharing the app.
 
+## Deploying (Vercel)
+
+Vercel runs the FastAPI app directly (`[tool.vercel]` in `pyproject.toml`, Python 3.12).
+Import the repo and set:
+
+| Variable | Value |
+|---|---|
+| `OPENAI_API_KEY` | for AI explanations (set a budget in OpenAI) |
+
+Never add the `FPL_*` login values: the web app doesn't need them. Anyone with the link can use
+the app and spend the OpenAI key.
+
+On Vercel, caches live in memory per instance and files in `/tmp`, so both are temporary.
+CI (`.github/workflows/ci.yml`) runs the tests, a JavaScript syntax check and gitleaks on pull
+requests; Vercel's Git integration builds previews for branches and production from `main`.
+
 ## Command-line bot
 
 ```bash

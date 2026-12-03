@@ -11,15 +11,21 @@ dependencies = [
   "typer>=0.12",
   "pyyaml>=6.0",
   "python-dotenv>=1.0",
+  # web app: main dependencies so hosts install them
+  "fastapi>=0.110",
+  "openai>=2",
 ]
 
 [project.optional-dependencies]
 judge = ["anthropic>=0.40"]
-web = ["fastapi>=0.110", "uvicorn>=0.29", "openai>=2"]
+web = ["uvicorn>=0.29"]   # local server only
 dev = ["pytest>=8"]
 
 [project.scripts]
 fplbot = "fplbot.cli:app"
+
+[tool.vercel]
+entrypoint = "fplbot.web.app:app"
 
 [build-system]
 requires = ["setuptools>=68"]

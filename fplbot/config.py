@@ -55,7 +55,9 @@ def activate_profile(profile: str | None = None) -> Path:
                 os.environ[k] = v
                 _loaded_keys.add(k)
     PROFILE, ENV_FILE = profile, env_file
-    DATA_DIR = Path(os.environ.get("FPLBOT_DATA_DIR", ROOT / "data"))
+    # Vercel's filesystem is read-only apart from /tmp
+    default_data = Path("/tmp/fplbot") if os.environ.get("VERCEL") else ROOT / "data"
+    DATA_DIR = Path(os.environ.get("FPLBOT_DATA_DIR", default_data))
     STATE_DIR = DATA_DIR / profile if profile else DATA_DIR
     return env_file
 
