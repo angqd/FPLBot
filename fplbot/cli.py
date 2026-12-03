@@ -24,6 +24,7 @@ from fplbot import config as fpl_config
 from fplbot.config import POSITIONS, load_config
 from fplbot.data import store
 from fplbot.data.fpl_client import FPLClient
+from fplbot.data.minutes import attach_minute_history
 from fplbot.model.xpts import project
 from fplbot.optimize.solver import SquadState, candidate_plans, solve
 
@@ -52,6 +53,8 @@ def _project(bs, fx, gw: int, cfg: dict, offline: Path | None):
     if offline and str(offline) != "latest" and (Path(offline) / "results.csv").exists():
         results = parse_results_csv((Path(offline) / "results.csv").read_text())
     tm = fit_team_model(bs, cfg, results=results, offline=bool(offline) and results is None)
+    if not offline:
+        attach_minute_history(FPLClient(), bs, fx)
     return project(bs, fx, gw, cfg["horizon"], cfg["model"], team_model=tm)
 
 

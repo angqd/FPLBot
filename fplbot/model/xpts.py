@@ -68,6 +68,8 @@ DEFAULT_MODEL_CFG = {
         "recovery_per_gw": 0.15,    # unknown-return injury: availability gained per GW
         "suspension_recovery_per_gw": 0.5,
         "return_fitness": 0.8,      # availability from a dated return ("Expected back 20 Dec")
+        "recency_decay": 0.8,       # weight of a match k gameweeks back is decay**k
+        "recency_blend": 0.75,      # share of the recency-weighted estimate (0 = season totals only)
     },
     "shrinkage": {
         "price_bands": [5.0, 6.0, 7.5, 9.5],   # now_cost (£m) band edges for the priors
@@ -169,7 +171,7 @@ def team_games(fixtures: list[dict], start_gw: int) -> dict[int, list[str | None
     out: dict[int, list] = {}
     for fx in fixtures:
         ev = fx.get("event")
-        if ev is None or ev >= start_gw or fx.get("finished") is False:
+        if ev is None or ev >= start_gw or (fx.get("finished") is False and not fx.get("finished_provisional")):
             continue
         for t in (fx["team_h"], fx["team_a"]):
             out.setdefault(t, []).append(fx.get("kickoff_time"))
@@ -187,6 +189,42 @@ def _eligible_games(p: dict, kickoffs: list, fallback: int) -> int:
 
 
 def minutes_profile(p: dict, games: int, mc: dict) -> MinutesProfile:
+    """Season-total estimate, blended with a recency-weighted one when the player has
+    `minute_history` (see data/minutes.py)."""
+    season = _season_profile(p, games, mc)
+    history, blend = p.get("minute_history"), mc.get("recency_blend", 0)
+    if not history or not blend:
+        return season
+    recent = _recent_profile(history, mc)
+    mix = lambda a, b: (1 - blend) * a + blend * b  # noqa: E731
+    return MinutesProfile(mix(season.start_rate, recent.start_rate), mix(season.e_start, recent.e_start),
+                          mix(season.sub_rate, recent.sub_rate), mix(season.p60_start, recent.p60_start),
+                          season.eligible_games)
+
+
+def _recent_profile(history: list[dict], mc: dict) -> MinutesProfile:
+    """Same estimates from per-gameweek rows, each older gameweek weighted by another factor of
+    `recency_decay`, with the same priors."""
+    games = starts = start_mins = bench = subbed = 0.0
+    for age, h in enumerate(sorted(history, key=lambda h: -h["gw"])):
+        w = mc["recency_decay"] ** age
+        games += w * h["games"]
+        starts += w * h["starts"]
+        if h["starts"]:
+            # in a double gameweek with one start, the minutes can't be split: cap at a full match
+            start_mins += w * h["starts"] * min(90.0, h["minutes"] / h["starts"])
+        else:
+            bench += w * h["games"]
+            subbed += w * (h["minutes"] > 0)
+    k, ks, ke = mc["start_prior_games"], mc["sub_prior_games"], mc["start_mins_k"]
+    e_start = (start_mins + ke * mc["start_mins_prior"]) / (starts + ke)
+    return MinutesProfile(
+        min(1.0, (starts + k * mc["start_prior"]) / (games + k)), e_start,
+        min(1.0, (subbed + ks * mc["sub_prior"]) / (bench + ks)),
+        min(1.0, max(0.0, mc["p60_intercept"] + mc["p60_slope"] * e_start)), round(games))
+
+
+def _season_profile(p: dict, games: int, mc: dict) -> MinutesProfile:
     mins, starts = _f(p.get("minutes")), _f(p.get("starts"))
     games = max(games, int(starts))
     sub_m = mc["sub_mins"]

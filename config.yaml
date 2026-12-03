@@ -32,6 +32,8 @@ model:
     recovery_per_gw: 0.15  # unknown-return injury: availability regained per GW
     suspension_recovery_per_gw: 0.5
     return_fitness: 0.8    # availability once a dated return ("Expected back 20 Dec") passes
+    recency_decay: 0.8     # a match k gameweeks back weighs 0.8**k
+    recency_blend: 0.75    # share of the recency-weighted estimate; 0 = season totals only
   shrinkage:               # post = (mins*rate + k*prior) / (mins + k), prior by position x price band
     price_bands: [5.0, 6.0, 7.5, 9.5]
     prior_min_minutes: 1800  # a band with fewer total minutes uses the position prior

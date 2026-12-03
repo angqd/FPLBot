@@ -19,7 +19,8 @@ Suggestions come from a model. They are not guarantees.
 
 1. **Ingest.** Reads the official FPL API (prices, fixtures, injuries, xG, xA, DefCon) and
    match results with betting odds from football-data.co.uk.
-2. **Project.** Estimates expected points per player per gameweek. Team attack and defence
+2. **Project.** Estimates expected points per player per gameweek. Expected minutes weigh
+   recent matches more (`model.minutes.recency_decay` / `recency_blend`). Team attack and defence
    ratings come from a time-decayed Poisson model fitted to goals, xG and odds-implied goals.
 3. **Optimise.** An integer program picks transfers over the next few gameweeks within the
    budget, squad shape and 3-per-club rules. Banked free transfers are part of the model, so
@@ -58,8 +59,8 @@ the app and your OpenAI key.
 - Squad, bank, chips, free transfers and selling prices are rebuilt from FPL's public
   endpoints. Transfers made since the last deadline aren't visible: edit free transfers and
   bank yourself. Compare the rebuilt numbers with the FPL app if something looks off.
-- Expected minutes are based on season totals, so a recent drop in playing time barely
-  registers. Check team news.
+- Expected minutes weigh recent matches more heavily, but still can't see late team news.
+  Check it before the deadline.
 
 **AI explanation**
 
@@ -118,7 +119,6 @@ research and roadmap.
 - **Custom points predictor.** Our own predictor for player points, beyond the current
   expected-points model, judged against it with `fplbot backtest`.
 - **Maths page** in the web UI explaining how the projections work.
-- **Recency-weighted minutes.**
 - **AI second opinion,** only once its choice and its wording can be checked against each other.
 - **Easier team lookup,** for example reading a screenshot of a squad.
 

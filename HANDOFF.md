@@ -114,7 +114,7 @@ Write each result into the "Viability results" table below as you go.
 
 ## Gotchas
 - Open: finding your ID needs the FPL website in a browser (the app shows no address). Ideas: shared league link (built), or read a team screenshot with a vision model.
-- Minutes model uses season totals, so a recent drop (e.g. 45, 45 after 90s) barely moves expected minutes. Candidate fix: recency weighting, checked with the backtest.
+- Minutes are recency-weighted since 2026-12-04 (`data/minutes.py` adds per-GW minutes from `event/{gw}/live/`; offline runs fall back to season totals). Side effect: nailed starters project a few minutes lower.
 - Solver gives +1 FT the GW after a Wildcard/Free Hit; third-party rule guides say the banked count is just kept (official page silent). `web/team_state.free_transfers` uses "kept".
 - Cloud sandbox couldn't reach fantasy.premierleague.com — use `--offline tests/fixtures` there.
 - On synthetic data the bot rolls for several GWs: player quality is static and the draft is

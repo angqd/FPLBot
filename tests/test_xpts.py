@@ -160,3 +160,17 @@ def test_output_contract(world):
     for c in ("xmins", "p_start", "p60", "model_xp", f"xmins_{NEXT_GW}"):
         assert c in out.columns
     assert out.xmins.between(0, 90).all() and out.p_start.between(0, 1).all()
+
+
+def test_recent_matches_outweigh_old_ones():
+    """Unit test: the weighting is easy to get backwards and hard to see from outside."""
+    from fplbot.model.xpts import DEFAULT_MODEL_CFG, minutes_profile
+
+    mc = DEFAULT_MODEL_CFG["minutes"]
+    row = lambda gw, m: {"gw": gw, "minutes": m, "starts": int(m >= 60), "games": 1}  # noqa: E731
+    player = {"minutes": 810, "starts": 9}
+    dropped = {**player, "minute_history": [row(g, 90 if g <= 9 else 0) for g in range(1, 13)]}
+    returned = {**player, "minute_history": [row(g, 0 if g <= 3 else 90) for g in range(1, 13)]}
+    season = minutes_profile(player, 12, mc).start_rate
+    assert minutes_profile(dropped, 12, mc).start_rate < season - 0.15
+    assert minutes_profile(returned, 12, mc).start_rate > season + 0.05

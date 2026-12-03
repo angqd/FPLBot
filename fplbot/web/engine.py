@@ -11,6 +11,7 @@ import pandas as pd
 from fplbot.config import load_config
 from fplbot.data import store
 from fplbot.data.fpl_client import FPLClient
+from fplbot.data.minutes import attach_minute_history
 from fplbot.model.team_strength import fit_team_model
 from fplbot.model.xpts import model_config, project
 from fplbot.optimize.solver import SquadState, candidate_plans, solve
@@ -53,6 +54,7 @@ class Engine:
             bs, fx = self.client.bootstrap(), self.client.fixtures()
             gw = store.current_gw(bs)
             tm = fit_team_model(bs, self.cfg, results=self.results)
+            attach_minute_history(self.client, bs, fx)
             proj = project(bs, fx, gw, self.cfg["horizon"], self.cfg["model"], team_model=tm)
             return {"bs": bs, "fx": fx, "gw": gw, "proj": proj, "tm": tm,
                     "elements": {p["id"]: p for p in bs["elements"]},

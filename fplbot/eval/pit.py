@@ -57,13 +57,18 @@ def bootstrap_at(sd: SeasonData, g: int, use_availability: bool = True) -> dict:
     ep = sd.ep[sd.ep["gw"] == g].set_index("element")["ep"]
     avail = sd.avail[sd.avail["gw"] == g].set_index("element")["chance"] if use_availability else pd.Series(dtype=float)
 
+    weekly = past.groupby(["element", "gw"]).agg(minutes=("minutes", "sum"), starts=("starts", "sum"), games=("minutes", "size"))
+    history: dict[int, list[dict]] = {}
+    for (pid, gw), r in weekly.iterrows():
+        history.setdefault(int(pid), []).append({"gw": int(gw), "minutes": int(r["minutes"]), "starts": int(r["starts"]), "games": int(r["games"])})
+
     elements = []
     for pid, k in known.iterrows():
         c = cum.loc[pid] if pid in cum.index else pd.Series(0.0, index=STAT_COLS)
         mins = float(c["minutes"])
         e = {"id": int(pid), "web_name": str(k["web_name"]), "team": int(k["team"]),
              "element_type": int(k["element_type"]), "now_cost": int(k["value"]),
-             "status": "a", "chance_of_playing_next_round": None, "chance_of_playing_this_round": None,
+             "status": "a", "minute_history": history.get(int(pid), []), "chance_of_playing_next_round": None, "chance_of_playing_this_round": None,
              "news": "", "selected_by_percent": "0.0"}
         for s in STAT_COLS:
             e[s] = f"{c[s]:.2f}" if s in STRING_STATS else int(round(c[s]))

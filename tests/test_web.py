@@ -54,6 +54,12 @@ class FakeFPL:
     def entry_transfers(self, entry):
         return []
 
+    def live(self, gw):
+        # everyone played 90 until their last three weeks on the bench: only player 1 of the squad
+        return {"elements": [{"id": p["id"], "stats": {"minutes": 0 if p["id"] == self.picks[-1] and gw >= 10 else 90,
+                                                      "starts": 0 if p["id"] == self.picks[-1] and gw >= 10 else 1}}
+                             for p in self.bs["elements"]]}
+
     def element_summary(self, pid):
         return {"history": [{"round": g, "total_points": 2, "minutes": 90, "expected_goals": "0.10",
                              "expected_assists": "0.05", "value": 50, "defensive_contribution": 11} for g in (7, 8, 9, 10, 11, 12, 12)]}
@@ -99,6 +105,12 @@ def test_lookup_then_suggest(client, monkeypatch):
     assert card["recent"][-1]["minutes"] == 180  # double gameweek summed
     assert card["matches"] and sum(card["breakdown"].values()) == pytest.approx(card["xp"], abs=0.05)
     assert client.get("/api/player/999999").status_code == 400
+
+
+def test_recent_benching_lowers_expected_minutes(client):
+    players = client.get(f"/api/team/{ENTRY}").json()["players"]
+    benched = players[-1]["id"]
+    assert client.get(f"/api/player/{benched}").json()["xmins"] < 40
 
 
 def test_selling_chosen_players(client):
