@@ -86,6 +86,11 @@ def solve(
     M = 15
 
     m += bank[t0 - 1] == state.bank
+    sell_now = set(cfg.get("sell") or [])  # what-if: these players must leave the squad in the first GW
+    if missing := sell_now - set(state.picks):
+        raise ValueError(f"cannot sell players not in the squad: {sorted(missing)}")
+    for p in sell_now:
+        m += sq[p][t0] == 0
     m += ft[t0] == (0 if state.is_draft else state.free_transfers)
 
     for i, t in enumerate(gws):

@@ -20,6 +20,7 @@ Phases 0-2 of the roadmap in `docs/research/report.md` are done. Everything runs
 | MILP optimiser (`optimize/solver.py`) | Working. Draft + multi-GW planning, FT banking (cap 5), K candidate plans. Wildcard/Free Hit: unlimited first GW (`SquadState.unlimited_first_gw`); Free Hit revert not modelled. |
 | Auth (`data/auth.py`) | Verified live: PingOne refresh + rotation. `--profile NAME` uses `.env.NAME`. |
 | Executor (`execute/executor.py`) | Payload shapes match the web app. `dry_run: true`. Never submitted. |
+| Web UI (`fplbot/web/`, `fplbot web`) | Local only, 2026-12-04. FastAPI + static page; squad/FT/selling prices rebuilt from public endpoints (not yet checked against authenticated `my-team`). Tap-to-open player cards, AI second opinion (OpenAI `gpt-6-luna`, verified live), two screens (setup, results; `#results` for back navigation), phone layout with Before/After switch, side by side from 900px, league name search + share link. Squad shows first with a sell picker (`cfg["sell"]`), DefCon on player cards, line-up/formation changes listed per option. AI calls: `store=True` at OpenAI + `data/logs/ai.jsonl` (not available on a read-only host such as Vercel). Next: Vercel test deploy (CBC runs? FPL reachable?). |
 | LLM judge (`judge/llm_judge.py`) | Written, untested. Off by default. Phase 4. |
 | Scheduling | **Open question.** `.github/workflows/weekly.yml` is kept local only (gitignored, schedule commented out). Choose cron, GitHub Actions or manual before shadow mode. Only one place may hold the refresh token, because it rotates. |
 | Tests | 61 pass: `python tests/make_fixture.py && pytest -q` |
@@ -112,6 +113,9 @@ Write each result into the "Viability results" table below as you go.
     picks players. Report the points each rule costs. Fits Phase 4 next to the news extractor.
 
 ## Gotchas
+- Open: finding your ID needs the FPL website in a browser (the app shows no address). Ideas: shared league link (built), or read a team screenshot with a vision model.
+- Minutes model uses season totals, so a recent drop (e.g. 45, 45 after 90s) barely moves expected minutes. Candidate fix: recency weighting, checked with the backtest.
+- Solver gives +1 FT the GW after a Wildcard/Free Hit; third-party rule guides say the banked count is just kept (official page silent). `web/team_state.free_transfers` uses "kept".
 - Cloud sandbox couldn't reach fantasy.premierleague.com — use `--offline tests/fixtures` there.
 - On synthetic data the bot rolls for several GWs: player quality is static and the draft is
   already optimal for the window. Don't "fix" that; judge rolling behaviour on real data.

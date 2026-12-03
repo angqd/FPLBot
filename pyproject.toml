@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 judge = ["anthropic>=0.40"]
+web = ["fastapi>=0.110", "uvicorn>=0.29", "openai>=2"]
 dev = ["pytest>=8"]
 
 [project.scripts]
@@ -26,3 +27,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["fplbot*"]
+
+[tool.setuptools.package-data]
+"fplbot.web" = ["static/*"]

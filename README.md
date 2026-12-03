@@ -38,6 +38,30 @@ To get your refresh token, log in at https://fantasy.premierleague.com/ and open
 Copy `refresh_token` from the localStorage entry that starts with `oidc.user:`. The bot
 rotates the token and writes the new one back to `.env` on each use.
 
+## Web UI
+
+```bash
+pip install -e ".[web]"
+fplbot web               # http://127.0.0.1:8000
+```
+
+Look up a team by mini-league ID (then search by name) or team ID, then get the top transfer options, a roll
+baseline and optional chips. It uses only FPL's public endpoints, so no login is needed, but
+transfers made since the last deadline aren't visible (edit free transfers and bank in the UI).
+AI calls are stored with OpenAI and logged to `data/logs/ai.jsonl`.
+Set `OPENAI_API_KEY` in `.env` for AI explanations (model `gpt-6-luna`; override with
+`FPLBOT_EXPLAIN_MODEL`); without it you get a templated summary.
+The model explains the solver's options and gives its own take; it can't invent moves.
+In your squad you can pick players to sell, and each suggestion lists line-up, formation and
+captain changes.
+
+## Stretch goals (v2 or later, not now)
+
+- **Custom points predictor.** Our own predictor for player points, beyond the current
+  expected-points model, judged against it with `fplbot backtest`.
+- **Maths page** in the web UI explaining how the projections work.
+- **Recency-weighted minutes,** so a recent drop in playing time shows up in expected minutes.
+
 ## Useful options
 
 | Option | What it does |

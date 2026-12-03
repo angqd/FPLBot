@@ -69,6 +69,19 @@ class FPLClient:
         """Public view of a team's picks for a past/current GW (no selling prices)."""
         return self._req("GET", f"entry/{entry}/event/{gw}/picks/")
 
+    def entry(self, entry: int) -> dict:
+        return self._req("GET", f"entry/{entry}/")
+
+    def entry_history(self, entry: int) -> dict:
+        """current[] (per-GW bank, transfers, cost) and chips[] played."""
+        return self._req("GET", f"entry/{entry}/history/")
+
+    def entry_transfers(self, entry: int) -> list[dict]:
+        return self._req("GET", f"entry/{entry}/transfers/")
+
+    def league_standings(self, league_id: int) -> dict:
+        return self._req("GET", f"leagues-classic/{league_id}/standings/")
+
     # -- authenticated --------------------------------------------------------
     def my_team(self, entry: int) -> dict:
         """picks[] with selling_price/purchase_price, transfers{bank, limit, made, ...}, chips."""

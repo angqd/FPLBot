@@ -4,6 +4,7 @@
   fplbot draft             build the best £100m squad from scratch for the next GW
   fplbot plan              plan transfers/roll for your real team (needs auth)
   fplbot run               the weekly job: ingest -> plan -> (judge) -> execute if in window
+  fplbot web               local web UI with transfer suggestions
   fplbot backtest          score projections vs FPL ep on past GWs (fplbot/eval)
 --offline PATH uses a saved bootstrap/fixtures pair instead of the API: a dir with
 {bootstrap,fixtures}.json (tests/fixtures), an ingest snapshot dir (data/raw/<ts>/ with .json.gz),
@@ -134,7 +135,9 @@ def draft(offline: Path = typer.Option(None), config: Path = typer.Option(None),
 
 @app.command()
 def plan(offline: Path = typer.Option(None), config: Path = typer.Option(None),
-         state_file: Path = typer.Option(None, help="JSON SquadState instead of live my-team")):
+         state_file: Path = typer.Option(None, help="JSON SquadState instead of live my-team"),
+         sell: list[str] = typer.Option(None, "--sell",
+                                        help="player to sell this GW, by name or id (repeatable)")):
     cfg = load_config(config)
     bs, fx = _load(offline)
     gw = store.current_gw(bs)
@@ -146,7 +149,21 @@ def plan(offline: Path = typer.Option(None), config: Path = typer.Option(None),
         from fplbot.data.auth import OIDCAuth
         state = _state_from_api(FPLClient(auth=OIDCAuth()), cfg.entry_id)
     proj = _project(bs, fx, gw, cfg.raw, offline)
-    _print_plan(solve(proj, state, cfg.raw))
+    run_cfg = {**cfg.raw, "sell": _resolve_squad_players(bs, state, sell)} if sell else cfg.raw
+    _print_plan(solve(proj, state, run_cfg))
+
+
+def _resolve_squad_players(bs: dict, state: SquadState, names: list[str]) -> list[int]:
+    """Match --sell values (web_name, case-insensitive, or element id) to players in the squad."""
+    squad = {e["id"]: e["web_name"] for e in bs["elements"] if e["id"] in state.picks}
+    ids = []
+    for n in names:
+        hit = [i for i, w in squad.items() if n.isdigit() and i == int(n) or w.lower() == n.lower()]
+        if len(hit) != 1:
+            raise typer.BadParameter(f"{n!r} is not in your squad: {', '.join(sorted(squad.values()))}",
+                                     param_hint="--sell")
+        ids.append(hit[0])
+    return ids
 
 
 @app.command()
@@ -218,6 +235,15 @@ def backtest(config: Path = typer.Option(None),
     paths = bt.save(r, out or fpl_config.DATA_DIR / "eval")
     typer.echo(f"\nSaved {paths['summary_csv'].parent}/ ({paths['summary_csv'].name} ...). "
                f"Runtime {_time.time() - t0:.0f}s (backtest {r.info['runtime_s']}s).")
+
+
+@app.command()
+def web(host: str = typer.Option("127.0.0.1"), port: int = typer.Option(8000),
+        reload: bool = typer.Option(False, help="restart on code changes")):
+    """Run the suggestion UI locally (needs `pip install -e ".[web]"`)."""
+    import uvicorn
+
+    uvicorn.run("fplbot.web.app:app", host=host, port=port, reload=reload)
 
 
 if __name__ == "__main__":

@@ -429,7 +429,7 @@ def project(bootstrap: dict, fixtures: list[dict], start_gw: int, horizon: int, 
     which only works when they are non-zero.
 
     Output: one row per player with xp_<gw> per GW and xp_total, plus GW+1 diagnostics
-    (xmins, p_start, p60, model_xp = pure-model xPts before the ep_next blend) and xmins_<gw>."""
+    (xmins, p_start, p60, model_xp = pure-model xPts before the ep_next blend, parts = its terms) and xmins_<gw>."""
     mcfg = model_config(cfg)
     mc = dict(mcfg["minutes"])
     mc["_thr"] = {NAME_POS[n]: int(v) for n, v in mcfg["defcon"]["threshold"].items()}
@@ -486,18 +486,22 @@ def project(bootstrap: dict, fixtures: list[dict], start_gw: int, horizon: int, 
         for k, gw in enumerate(range(start_gw, start_gw + horizon)):
             avail = availability(p, k, deadlines.get(gw), ref, mc)
             xp = xmins = p_start = p60 = 0.0
+            parts: dict[str, float] = {}
             for opp_id, home in by_team_gw.get((team, gw), []):
                 team_xg, p_cs = match(team, opp_id, home)
                 opp_xg = match(opp_id, team, not home)[0]
                 fp = fixture_points(pos, mp, avail, r, team_xg, opp_xg, p_cs,
                                     team_xg / avg_for[team], opp_xg / avg_against[team], scoring, mc)
                 xp += sum(fp["terms"].values())
+                for name, value in fp["terms"].items():
+                    parts[name] = parts.get(name, 0.0) + value
                 xmins += fp["xmins"]
                 p_start = 1 - (1 - p_start) * (1 - fp["p_start"])  # P(starts at least once)
                 p60 += fp["p60"]
             if k == 0:
                 row.update({"xmins": round(xmins, 1), "p_start": round(p_start, 3),
-                            "p60": round(p60, 3), "model_xp": round(xp, 3)})
+                            "p60": round(p60, 3), "model_xp": round(xp, 3),
+                            "parts": {n: round(v, 2) for n, v in parts.items()}})
                 if w_ep > 0 and p.get("ep_next") is not None:
                     xp = (1 - w_ep) * xp + w_ep * _f(p["ep_next"])
             row[f"xmins_{gw}"] = round(xmins, 1)

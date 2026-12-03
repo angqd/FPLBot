@@ -123,3 +123,17 @@ def test_bench_boost_and_forced_transfers(data):
     assert len(forced["transfers_in"]) == 3 and forced["hits"] == 2
     bench = lambda c: sum(p["xp"] for p in solve(proj, SquadState(bank=100.0), c)["gameweeks"][1]["bench"])  # noqa: E731
     assert bench({**CFG, "bench_boost_gw": t1}) >= bench(CFG) - 1e-6
+
+
+def test_sell_forces_player_out(data):
+    """cfg['sell'] makes the named squad players leave in the first GW; non-squad ids are rejected."""
+    _, _, proj = data
+    d = solve(proj, SquadState(bank=100.0), CFG)["gameweeks"][0]
+    picks = {p["id"]: p["cost"] for p in d["starting_xi"] + d["bench"]}
+    st = SquadState(picks=picks, bank=d["bank"], free_transfers=1)
+    star = max(d["starting_xi"], key=lambda p: p["xp"])["id"]  # the player the solver least wants to sell
+    g = solve(proj, st, {**CFG, "sell": [star]})["gameweeks"][0]
+    assert [p["id"] for p in g["transfers_out"]] == [star]
+    assert star not in {p["id"] for p in g["starting_xi"] + g["bench"]}
+    with pytest.raises(ValueError):
+        solve(proj, st, {**CFG, "sell": [next(i for i in proj.id if i not in picks)]})

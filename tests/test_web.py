@@ -1,0 +1,193 @@
+"""Web UI backend, end to end through the HTTP API on synthetic data. Only FPL and the LLM are faked."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from fplbot import config  # noqa: E402
+from fplbot.config import load_config  # noqa: E402
+from fplbot.model.team_strength import parse_results_csv  # noqa: E402
+from fplbot.web.app import create_app  # noqa: E402
+from fplbot.web.engine import Engine  # noqa: E402
+from fplbot.web.team_state import free_transfers, purchase_prices, selling_price  # noqa: E402
+from tests import make_fixture  # noqa: E402
+
+ENTRY = 42
+
+
+class FakeFPL:
+    def __init__(self):
+        self.bs, self.fx = make_fixture.make()
+        self.bs["chips"] = [{"name": n, "start_event": 1, "stop_event": 19} for n in ("wildcard", "bboost")]
+        # a cheap legal squad: shape 2/5/5/3, one player per club
+        self.picks, clubs, position = [], set(), 1
+        for pos, count in ((1, 2), (2, 5), (3, 5), (4, 3)):
+            pool = sorted((p for p in self.bs["elements"] if p["element_type"] == pos), key=lambda p: p["now_cost"])
+            for p in [p for p in pool if p["team"] not in clubs]:
+                if count and p["team"] not in clubs:
+                    self.picks.append(p["id"])
+                    clubs.add(p["team"])
+                    count -= 1
+
+    def bootstrap(self):
+        return self.bs
+
+    def fixtures(self):
+        return self.fx
+
+    def entry(self, entry):
+        return {"name": "<b>Testers</b>", "player_first_name": "A", "player_last_name": "B",
+                "current_event": 12, "started_event": 1}
+
+    def entry_history(self, entry):
+        return {"chips": [{"name": "bboost", "event": 5}],
+                "current": [{"event": g, "bank": 30, "event_transfers": 0, "event_transfers_cost": 0}
+                            for g in range(1, 13)]}
+
+    def entry_picks(self, entry, gw):
+        return {"picks": [{"element": e, "position": i + 1, "is_captain": i == 0, "is_vice_captain": i == 1}
+                          for i, e in enumerate(self.picks)]}
+
+    def entry_transfers(self, entry):
+        return []
+
+    def element_summary(self, pid):
+        return {"history": [{"round": g, "total_points": 2, "minutes": 90, "expected_goals": "0.10",
+                             "expected_assists": "0.05", "value": 50, "defensive_contribution": 11} for g in (7, 8, 9, 10, 11, 12, 12)]}
+
+    def league_standings(self, league_id):
+        return {"league": {"name": "Mates"},
+                "standings": {"results": [{"entry": ENTRY, "entry_name": "Testers", "player_name": "A B"}]}}
+
+
+@pytest.fixture(scope="module")
+def client():
+    fpl = FakeFPL()
+    results = parse_results_csv(make_fixture.make_results().to_csv(index=False))
+    engine = Engine(client=fpl, cfg=load_config().raw, results=results)
+    return TestClient(create_app(engine))
+
+
+def test_lookup_then_suggest(client, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert client.get("/api/league/7").json()["entries"][0]["entry"] == ENTRY
+
+    team = client.get(f"/api/team/{ENTRY}").json()
+    assert len(team["players"]) == 15 and team["free_transfers"] == 5 and team["bank"] == 3.0
+    assert [c["code"] for c in team["chips"]] == ["wildcard"]  # bench boost already used
+
+    r = client.post("/api/suggest", json={"entry": ENTRY, "free_transfers": 1}).json()
+    assert any(o["roll"] for o in r["options"])
+    current = {p["id"] for p in team["players"] if not p["bench"]}
+    for o in r["options"]:
+        assert len(o["squad"]) == 15 and sum(not p["bench"] for p in o["squad"]) == 11
+        lineup, suggested = o["lineup"], {p["id"] for p in o["squad"] if not p["bench"]}
+        assert sum(map(int, lineup["formation_after"].split("-"))) == 10
+        assert {p["id"] for p in lineup["promoted"] + lineup["new_starters"]} == suggested - current
+        assert lineup["captain"]["to"] == next(p["name"] for p in o["squad"] if p["captain"])
+        assert len(o["transfers"]) <= 2 and o["hit"] == 0 and o["bank_after"] >= 0
+    assert [o["score"] for o in r["options"]] == sorted((o["score"] for o in r["options"]), reverse=True)
+
+    text = client.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()
+    assert text["source"] == "template" and len(text["options"]) == len(r["options"])
+
+    card = client.get(f"/api/player/{team['players'][0]['id']}").json()
+    assert [w["gw"] for w in card["recent"]] == [8, 9, 10, 11, 12]
+    assert card["recent"][-1]["minutes"] == 180  # double gameweek summed
+    assert card["matches"] and sum(card["breakdown"].values()) == pytest.approx(card["xp"], abs=0.05)
+    assert client.get("/api/player/999999").status_code == 400
+
+
+def test_selling_chosen_players(client):
+    team = client.get(f"/api/team/{ENTRY}").json()
+    first, second = [p["id"] for p in team["players"] if p["pos"] == 2][:2]
+    r = client.post("/api/suggest", json={"entry": ENTRY, "free_transfers": 2, "sell": [first]}).json()
+    assert r["sell"] and r["options"] and not any(o["roll"] for o in r["options"])
+    for o in r["options"]:
+        assert first in [t["out"]["id"] for t in o["transfers"]]
+        assert first not in [p["id"] for p in o["squad"]]
+
+    short = client.post("/api/suggest", json={"entry": ENTRY, "free_transfers": 1, "sell": [first, second]})
+    assert short.status_code == 400 and "needs 2 free transfer" in short.json()["detail"]
+    paid = client.post("/api/suggest", json={"entry": ENTRY, "free_transfers": 1, "sell": [first, second], "allow_hits": True}).json()
+    assert paid["options"][0]["hit"] >= 4
+    assert client.post("/api/suggest", json={"entry": ENTRY, "sell": [999999]}).status_code == 400
+
+    card = client.get(f"/api/player/{first}").json()
+    assert card["defcon"]["threshold"] == 10 and card["recent"][0]["defcon_hits"] == 1
+    assert card["defcon_xp"] == pytest.approx(card["breakdown"]["defcon"])
+
+
+def test_wildcard_and_unavailable_chip(client):
+    r = client.post("/api/suggest", json={"entry": ENTRY, "chip": "wildcard"}).json()
+    best = r["options"][0]
+    assert len(best["transfers"]) > 2 and best["hit"] == 0
+    res = client.post("/api/suggest", json={"entry": ENTRY, "chip": "bboost"})
+    assert res.status_code == 400 and "Bench Boost" in res.json()["detail"]
+
+
+def test_llm_gets_facts_without_user_text_and_bad_reply_falls_back(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    sent = []
+
+    class FakeLLM:
+        def __init__(self, reply):
+            self.responses = SimpleNamespace(create=lambda **kw: (sent.append(kw), reply)[1])
+
+    fpl = FakeFPL()
+    engine = Engine(client=fpl, cfg=load_config().raw,
+                    results=parse_results_csv(make_fixture.make_results().to_csv(index=False)))
+    n = len(engine.suggest(ENTRY, free_transfers=1)["options"])
+    second = {"verdict": "prefer_other", "preferred_option": 1, "confidence": "low", "reason": "minutes"}
+    body = {"headline": "h", "summary": "s", "options": ["why"] * n, "second_opinion": second, "risk": "r"}
+    good = SimpleNamespace(status="completed", output_text=json.dumps(body))
+    api = TestClient(create_app(engine, llm=FakeLLM(good)))
+    out = api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()
+    assert out["headline"] == "h" and out["second_opinion"]["preferred_option"] == 1
+    assert "Testers" not in sent[0]["input"] and "recent_matches_oldest_first" in sent[0]["input"]
+    assert sent[0]["store"] is True and "prompt" not in out  # the prompt stays on the server
+
+    stray = {**body, "second_opinion": {**second, "preferred_option": 99}}   # points at no option
+    bad = SimpleNamespace(status="completed", output_text=json.dumps(stray))
+    api = TestClient(create_app(engine, llm=FakeLLM(bad)))
+    assert api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()["source"] == "template"
+
+    cut = SimpleNamespace(status="incomplete", output_text="")
+    api = TestClient(create_app(engine, llm=FakeLLM(cut)))
+    assert api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()["source"] == "template"
+
+    logged = [json.loads(line) for line in (tmp_path / "logs" / "ai.jsonl").read_text().splitlines()]
+    assert logged[0]["output"]["headline"] == "h" and "error" not in logged[0]
+    assert "no other suggestion" in logged[1]["error"] and "response status" in logged[2]["error"]
+
+
+# Unit tables: budget and free-transfer maths, where edge cases are hard to reach from outside.
+
+@pytest.mark.parametrize("paid,now,sells", [(55, 55, 55), (55, 56, 55), (55, 63, 59), (60, 57, 57)])
+def test_selling_price(paid, now, sells):
+    assert selling_price(paid, now) == sells
+
+
+@pytest.mark.parametrize("weeks,chips,expected", [
+    ([], [], 1),
+    ([(2, 0, 0), (3, 0, 0)], [], 3),
+    ([(g, 0, 0) for g in range(2, 12)], [], 5),                       # capped
+    ([(2, 0, 0), (3, 2, 0)], [], 1),                                  # used both
+    ([(2, 3, 4)], [], 1),                                             # -4 hit
+    ([(2, 0, 0), (3, 9, 0)], [{"name": "wildcard", "event": 3}], 2),  # chip week keeps the bank
+])
+def test_free_transfers(weeks, chips, expected):
+    history = [{"event": g, "event_transfers": n, "event_transfers_cost": c} for g, n, c in weeks]
+    assert free_transfers(history, chips, started=1, next_gw=len(weeks) + 2) == expected
+
+
+def test_purchase_prices_ignore_free_hit_and_use_first_gw_price():
+    elements = {1: {"now_cost": 70}, 2: {"now_cost": 50}, 3: {"now_cost": 90}}
+    transfers = [{"element_in": 1, "element_in_cost": 64, "event": 4, "time": "a"},
+                 {"element_in": 2, "element_in_cost": 49, "event": 6, "time": "b"}]  # free hit week
+    history = {2: [{"round": 3, "value": 45}], 3: [{"round": 2, "value": 99}, {"round": 3, "value": 85}]}
+    paid = purchase_prices([1, 2, 3], transfers, [{"name": "freehit", "event": 6}], 3, elements, history.get)
+    assert paid == {1: 64, 2: 45, 3: 85}

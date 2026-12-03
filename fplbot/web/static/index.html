@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#37003c">
+  <title>FplBot · transfer suggestions</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>FplBot</h1>
+    <p class="hook">Think like a bookie, not a pundit.</p>
+    <details>
+      <summary>How it works</summary>
+      <p>FplBot works like a betting model: it mixes bookmaker odds with behind-the-scenes match stats, such as
+        chance quality and playing time, to estimate what each player is likely to score. Then it finds your best
+        transfer, and AI explains why in plain English.</p>
+    </details>
+    <p class="warning">⚠️ It's a model, not a crystal ball. Go with your gut.</p>
+  </header>
+
+  <main>
+    <div id="screen-home">
+      <section class="card narrow" id="lookup">
+        <div id="found" hidden>
+          <span>✓ <b id="found-name"></b></span>
+          <button type="button" id="change">Change</button>
+        </div>
+        <div id="finder">
+          <h2>Find your team</h2>
+          <div class="lookup-grid">
+            <form id="league-form">
+              <label for="league-id">Mini-league ID</label>
+              <div class="row">
+                <input id="league-id" inputmode="numeric" autocomplete="off" placeholder="League ID">
+                <button>Find</button>
+              </div>
+              <small>Then search for your team by name.</small>
+            </form>
+            <form id="team-form">
+              <label for="team-id">Or team ID</label>
+              <div class="row">
+                <input id="team-id" inputmode="numeric" autocomplete="off" placeholder="Team ID">
+                <button>Load</button>
+              </div>
+              <small>For anyone not in your league.</small>
+            </form>
+          </div>
+          <details class="help">
+            <summary>How do I find my ID?</summary>
+            <ol>
+              <li>Open <a href="https://fantasy.premierleague.com/" target="_blank" rel="noopener">fantasy.premierleague.com</a>
+                in your <b>browser</b> and log in. The FPL app doesn't show web addresses.</li>
+              <li><b>Team ID:</b> tap <b>Points</b>. In the address bar, copy the number after <code>/entry/</code>.</li>
+              <li><b>League ID:</b> tap <b>Leagues</b>, open your league, and copy the number after <code>/leagues/</code>.</li>
+            </ol>
+            <p class="muted">You only need this once. This device remembers your team, and one person can share a league link with everyone else.</p>
+          </details>
+          <div id="league" hidden>
+            <div class="league-head">
+              <b id="league-name"></b>
+              <button type="button" id="share">Copy league link</button>
+            </div>
+            <input id="league-search" type="search" placeholder="Search by team or manager name" aria-label="Search teams">
+            <div id="league-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <p id="status" class="narrow" role="status" hidden></p>
+
+      <section id="team-section" class="narrow" hidden>
+        <div class="team-head">
+          <div>
+            <h2 id="team-name"></h2>
+            <p id="team-sub" class="muted"></p>
+          </div>
+          <div class="stats" id="team-stats"></div>
+        </div>
+
+        <div class="card" id="squad">
+          <h3>Your squad</h3>
+          <div class="segmented" id="mode" role="group" aria-label="What tapping a player does">
+            <button type="button" data-mode="stats" aria-pressed="true">Player stats</button>
+            <button type="button" data-mode="sell" aria-pressed="false">Pick players to sell</button>
+          </div>
+          <p class="tap-banner" id="squad-banner"></p>
+          <div id="team-pitch"></div>
+          <p class="key">xP = expected points · xG = expected goals · xA = expected assists · DefCon = defensive work points</p>
+        </div>
+
+        <form class="card controls" id="suggest-form">
+          <h3>Transfer settings</h3>
+          <p id="sell-summary"></p>
+          <label>Free transfers
+            <select id="ft"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+          </label>
+          <label>In the bank (£m)
+            <input id="bank" type="number" inputmode="decimal" step="0.1" min="0" max="50">
+          </label>
+          <label>Chip
+            <select id="chip"></select>
+          </label>
+          <label class="check"><input id="hits" type="checkbox"> Allow extra transfers for -4 points</label>
+          <button class="primary big">Get my transfers →</button>
+          <ul id="notes" class="muted"></ul>
+        </form>
+      </section>
+    </div>
+
+    <div id="screen-results" hidden>
+      <nav class="topbar">
+        <button type="button" id="back">‹ Back</button>
+        <h2 id="results-title"></h2>
+      </nav>
+      <p id="asked" class="key"></p>
+      <div id="loading" class="card narrow" role="status" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="loading-text">Crunching the numbers…</p>
+      </div>
+      <section id="results" hidden>
+        <div id="tabs" role="tablist"></div>
+        <div id="option"></div>
+        <div class="card narrow" id="take" aria-live="polite"></div>
+        <p class="tap-banner narrow">👆 TAP ANY PLAYER FOR THEIR STATS</p>
+        <div id="switch" role="group" aria-label="Which squad to show">
+          <button type="button" data-view="before">Before</button>
+          <button type="button" data-view="after">After</button>
+        </div>
+        <div id="compare" data-view="after">
+          <div class="side-before"><h3 id="before-title"></h3><div id="before"></div></div>
+          <div class="side-after"><h3 id="after-title"></h3><div id="after"></div></div>
+        </div>
+        <p class="key">xP = expected points · xG = expected goals · xA = expected assists · DefCon = defensive work points</p>
+        <div class="card narrow" id="detail"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="sheet">
+    <button type="button" id="sheet-close" aria-label="Close">✕</button>
+    <div id="sheet-body"></div>
+  </dialog>
+
+  <footer>
+    Only a suggestion: go with your gut. Projections can't see late team news.
+    Unofficial; not affiliated with the Premier League.
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
