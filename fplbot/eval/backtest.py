@@ -114,7 +114,9 @@ def actuals(sd: SeasonData, ids, g: int, horizon: int) -> pd.DataFrame:
 # --------------------------------------------------------------- metrics ----
 
 def _metrics(pred: pd.Series, act: pd.Series) -> dict:
-    err = pred.to_numpy(float) - act.to_numpy(float)
+    # predictions can arrive as object dtype, which newer NumPy rejects inside spearmanr
+    pred, act = pred.astype(float), act.astype(float)
+    err = pred.to_numpy() - act.to_numpy()
     n = len(err)
     if n == 0:
         return {"n": 0, "mae": np.nan, "rmse": np.nan, "spearman": np.nan, "bias": np.nan}
