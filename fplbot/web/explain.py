@@ -1,5 +1,5 @@
-"""Single-shot LLM write-up of the solver's options. The model explains and gives its own take; it
-never invents moves. Without an API key, or if the call fails, a templated write-up is returned.
+"""Single-shot LLM write-up of the solver's options. The model only explains: the engine alone decides
+which option is recommended. Without an API key, or if the call fails, a templated write-up is returned.
 
 Every AI call is stored with OpenAI (visible in its dashboard logs) and appended to
 DATA_DIR/logs/ai.jsonl so past advice can be checked against what happened."""
@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 MODEL = os.environ.get("FPLBOT_EXPLAIN_MODEL", "gpt-6-luna")
 
-SYSTEM = """You are the friendly voice of FplBot, a Fantasy Premier League helper. Under a set of transfer suggestions you write a short explanation and your own take.
+SYSTEM = """You are the friendly voice of FplBot, a Fantasy Premier League helper. Under a set of transfer suggestions you write a short explanation of them.
 
 Who reads it: a casual football fan on their phone. They know what goals, clean sheets and minutes are. They don't know how the numbers were calculated and don't care about the model behind them.
 
@@ -29,15 +29,17 @@ How to write:
 - Speak as "we" for our estimates.
 - Keep sentences short and conversational.
 
-What you can rely on: only the facts in the JSON. Your own football knowledge may be out of date, so any claim about form, injuries, fixtures, clubs or prices that isn't in the data would mislead the reader. You can't change or invent transfers; you can only back the first suggestion or prefer another one in the list.
+What you can rely on: only the facts in the JSON. Your own football knowledge may be out of date, so any claim about form, injuries, fixtures, clubs or prices that isn't in the data would mislead the reader. You can't change, invent or re-rank transfers.
 
 If the manager has decided to sell certain players, accept that: judge the replacements and don't argue for keeping them. You may mention briefly if selling costs points compared with keeping the squad.
 
 Each suggestion also comes with a starting team. Alongside the transfer, the summary must say who to captain (and whether that's a change), and must call out a formation change and who moves into or out of the team whenever there is one. Captaincy is one short sentence, not the headline. The extra points this week include those team changes, not just the transfer, so don't credit them all to the new signing.
 
-How to judge: suggestions are listed in our order, and the first is our pick. When a suggestion is only about the same as saving the transfer, say it's close. Keep this week and the coming matches separate: never present one as the other. For your own take, look for what our estimate may be missing: compare the minutes we expect with the minutes actually played lately, read any injury news, and compare the quality of chances with points scored. A few matches of points are mostly luck, so minutes and chances matter more. Prefer a different suggestion only when specific evidence supports it; otherwise agree. Confidence reflects how strong that evidence is.
+The recommendation: suggestions are listed in our order, and the first one is our recommendation. It is already decided. The headline and summary must be about that first suggestion, naming the players bought. Never say or imply that you would pick a different suggestion, or that another one is better or safer. If there is a real worry about the recommendation, such as the minutes we expect compared with minutes actually played lately, or injury news, put it in the risk as something to check, without proposing an alternative. When the recommendation is only about the same as saving the transfer, say it's close. Keep this week and the coming matches separate: never present one as the other.
 
-Length: headline under 10 words; summary 3-4 short sentences; one reason of 1-2 sentences for each suggestion; your take 2-3 sentences; risk 1-2 sentences."""
+For each suggestion, give one reason that describes that suggestion only, and return it with that suggestion's number.
+
+Length: headline under 10 words; summary 3-4 short sentences; one reason of 1-2 sentences for each suggestion; risk 1-2 sentences."""
 
 
 def _object(**properties) -> dict:
@@ -48,13 +50,8 @@ TEXT = {"type": "string"}
 SCHEMA = _object(
     headline=TEXT,
     summary=TEXT,
-    options={"type": "array", "items": TEXT, "description": "One reason per suggestion, in the order given"},
-    second_opinion=_object(
-        verdict={"type": "string", "enum": ["agree", "prefer_other"]},
-        preferred_option={"type": "integer", "description": "The number of the suggestion you would take (0 if you agree)"},
-        confidence={"type": "string", "enum": ["low", "medium", "high"]},
-        reason=TEXT,
-    ),
+    options={"type": "array", "items": _object(number={"type": "integer"}, reason=TEXT),
+             "description": "Exactly one entry per suggestion"},
     risk=TEXT,
 )
 
@@ -155,7 +152,6 @@ def template(result: dict) -> dict:
         "headline": headline,
         "summary": describe(best) + (" The next idea is very close, so go with your preference." if close else ""),
         "options": [describe(o) for o in result["options"]],
-        "second_opinion": None,
         "risk": f"Check the team news for {', '.join(flagged)}." if flagged else
                 "We can't see late team news, so check line-ups before the deadline.",
     }
@@ -164,8 +160,8 @@ def template(result: dict) -> dict:
 def record(entry: dict):
     """Append one line per AI call. Never lets a logging problem break a suggestion."""
     entry = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **entry}
-    log.warning("AI call: gw=%s team=%s %.1fs tokens=%s verdict=%s%s", entry["gw"], entry["team_id"], entry["seconds"],
-                entry.get("tokens"), (entry.get("output") or {}).get("second_opinion", {}).get("verdict"),
+    log.warning("AI call: gw=%s team=%s %.1fs tokens=%s%s", entry["gw"], entry["team_id"], entry["seconds"],
+                entry.get("tokens"),
                 f" FAILED {entry['error']}" if entry.get("error") else "")
     try:
         path = config.DATA_DIR / "logs" / "ai.jsonl"
@@ -174,6 +170,20 @@ def record(entry: dict):
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError as e:
         log.warning("couldn't write the AI log: %s", e)
+
+
+def checked(data: dict, result: dict) -> dict:
+    """Reject a write-up that doesn't match the engine's options. Returns reasons in option order."""
+    reasons = {r["number"]: r["reason"] for r in data["options"]}
+    n = len(result["options"])
+    if len(data["options"]) != n or set(reasons) != set(range(n)):
+        raise ValueError("reasons don't match the suggestions")
+    best = result["options"][0]
+    lead = f"{data['headline']} {data['summary']}".casefold()
+    wanted = ["sav", "keep", "hold"] if best["roll"] else [t["in"]["name"].casefold() for t in best["transfers"][:3]]
+    if not (any if best["roll"] else all)(w in lead for w in wanted):
+        raise ValueError("headline and summary aren't about the recommended option")
+    return {**data, "options": [reasons[i] for i in range(n)]}
 
 
 def explain(result: dict, cards: dict[int, dict], client=None) -> dict:
@@ -206,14 +216,7 @@ def explain(result: dict, cards: dict[int, dict], client=None) -> dict:
             raise ValueError(f"response status {reply.status}")
         data = json.loads(reply.output_text)   # empty on a refusal, which also falls back
         entry["output"] = data
-        n = len(result["options"])
-        if len(data["options"]) != n:
-            raise ValueError("wrong number of reasons")
-        second = data["second_opinion"]
-        if second["verdict"] == "agree":
-            second["preferred_option"] = 0
-        elif not 0 < second["preferred_option"] < n:
-            raise ValueError("second opinion points at no other suggestion")
+        data = checked(data, result)
         record({**entry, "seconds": round(time.monotonic() - started, 1)})
         return {**data, "source": MODEL}
     except Exception as e:  # noqa: BLE001 - the suggestion must still show

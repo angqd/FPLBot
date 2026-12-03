@@ -371,12 +371,10 @@ let selected = 0;
 let writeUp = null;
 
 function renderTabs() {
-  const opinion = writeUp?.second_opinion;
   $("tabs").replaceChildren(...result.options.map((o, i) => el("button", {
     type: "button", role: "tab", ariaSelected: String(i === selected), onclick: () => select(i),
   }, `${i === 0 ? "★ " : ""}${optionTitle(o)}`,
-  el("small", {}, o.roll ? "keep your squad" : `${signed(o.gain)} vs saving`),
-  opinion && opinion.preferred_option === i && el("span", { className: "ai-tag" }, opinion.verdict === "agree" ? "AI agrees" : "AI prefers"))));
+  el("small", {}, o.roll ? "keep your squad" : `${signed(o.gain)} vs saving`))));
 }
 
 function select(i) {
@@ -416,7 +414,6 @@ function showView(view) {
   for (const b of $("switch").children) b.setAttribute("aria-pressed", String(b.dataset.view === view));
 }
 
-const SURE = { low: "Not very sure", medium: "Fairly sure", high: "Very sure" };
 const gut = () => el("p", { className: "muted" }, "Only a suggestion: go with your gut.");
 
 // The short take sits above the pitch; the detail for the chosen suggestion sits below it.
@@ -425,22 +422,10 @@ function renderExplanation() {
   const detail = $("detail");
   detail.hidden = !writeUp;
   if (!writeUp) {
-    take.replaceChildren(el("p", { className: "muted" }, "The AI is having a look…"));
+    take.replaceChildren(el("p", { className: "muted" }, "Writing the explanation…"));
     return;
   }
-  const second = writeUp.second_opinion;
-  let opinion = "";
-  if (second) {
-    const differs = second.verdict !== "agree";
-    const pick = result.options[second.preferred_option];
-    opinion = el("div", { className: "opinion" + (differs ? " differs" : "") },
-      el("b", {}, differs ? `AI's take: we'd lean to “${optionTitle(pick)}”` : "AI's take: agrees with our pick"),
-      el("p", {}, second.reason),
-      el("small", {}, SURE[second.confidence] || ""),
-      differs && selected !== second.preferred_option
-        ? el("button", { type: "button", onclick: () => select(second.preferred_option) }, "Show me that one") : "");
-  }
-  take.replaceChildren(el("h3", {}, writeUp.headline), el("p", {}, writeUp.summary), opinion);
+  take.replaceChildren(el("h3", {}, writeUp.headline), el("p", {}, writeUp.summary));
   detail.replaceChildren(
     writeUp.options[selected] ? el("p", {}, el("b", {}, "About this choice: "), writeUp.options[selected]) : "",
     writeUp.risk ? el("p", { className: "risk" }, writeUp.risk) : "",
@@ -504,7 +489,6 @@ async function suggest() {
         if (result !== mine) return;
         writeUp = text;
         if (text.source === "template") resultKey = null;   // try the AI again next time
-        renderTabs();
         renderExplanation();
       });
   } catch (e) {

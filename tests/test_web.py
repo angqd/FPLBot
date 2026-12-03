@@ -141,27 +141,30 @@ def test_llm_gets_facts_without_user_text_and_bad_reply_falls_back(monkeypatch, 
     engine = Engine(client=fpl, cfg=load_config().raw,
                     results=parse_results_csv(make_fixture.make_results().to_csv(index=False)))
     n = len(engine.suggest(ENTRY, free_transfers=1)["options"])
-    second = {"verdict": "prefer_other", "preferred_option": 1, "confidence": "low", "reason": "minutes"}
-    body = {"headline": "h", "summary": "s", "options": ["why"] * n, "second_opinion": second, "risk": "r"}
-    good = SimpleNamespace(status="completed", output_text=json.dumps(body))
-    api = TestClient(create_app(engine, llm=FakeLLM(good)))
-    out = api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()
-    assert out["headline"] == "h" and out["second_opinion"]["preferred_option"] == 1
+    options = engine.suggest(ENTRY, free_transfers=1)["options"]
+    bought = " ".join(t["in"]["name"] for t in options[0]["transfers"]) or "save"
+    reasons = [{"number": i, "reason": f"why {i}"} for i in range(n)]
+    body = {"headline": f"Go with {bought}", "summary": "s", "options": reasons[::-1], "risk": "r"}
+
+    def ask(reply):
+        api = TestClient(create_app(engine, llm=FakeLLM(SimpleNamespace(**reply))))
+        return api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()
+
+    out = ask({"status": "completed", "output_text": json.dumps(body)})
+    assert out["options"] == [f"why {i}" for i in range(n)]  # matched by number, not by position
     assert "Testers" not in sent[0]["input"] and "recent_matches_oldest_first" in sent[0]["input"]
-    assert sent[0]["store"] is True and "prompt" not in out  # the prompt stays on the server
+    assert sent[0]["store"] is True and "prompt" not in out and "second_opinion" not in out
 
-    stray = {**body, "second_opinion": {**second, "preferred_option": 99}}   # points at no option
-    bad = SimpleNamespace(status="completed", output_text=json.dumps(stray))
-    api = TestClient(create_app(engine, llm=FakeLLM(bad)))
-    assert api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()["source"] == "template"
-
-    cut = SimpleNamespace(status="incomplete", output_text="")
-    api = TestClient(create_app(engine, llm=FakeLLM(cut)))
-    assert api.post("/api/explain", json={"entry": ENTRY, "free_transfers": 1}).json()["source"] == "template"
+    wrong_pick = {**body, "headline": "Someone else entirely"}
+    assert ask({"status": "completed", "output_text": json.dumps(wrong_pick)})["source"] == "template"
+    muddled = {**body, "options": [reasons[0]] * n}
+    assert ask({"status": "completed", "output_text": json.dumps(muddled)})["source"] == "template"
+    assert ask({"status": "incomplete", "output_text": ""})["source"] == "template"
 
     logged = [json.loads(line) for line in (tmp_path / "logs" / "ai.jsonl").read_text().splitlines()]
-    assert logged[0]["output"]["headline"] == "h" and "error" not in logged[0]
-    assert "no other suggestion" in logged[1]["error"] and "response status" in logged[2]["error"]
+    assert logged[0]["output"]["headline"] == body["headline"] and "error" not in logged[0]
+    errors = [line.get("error", "") for line in logged[1:]]
+    assert "aren't about" in errors[0] and "don't match" in errors[1] and "response status" in errors[2]
 
 
 # Unit tables: budget and free-transfer maths, where edge cases are hard to reach from outside.
