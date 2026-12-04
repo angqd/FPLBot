@@ -1,5 +1,7 @@
 # fplbot
 
+**Live app: <https://fpl-bot-five.vercel.app>**
+
 Fantasy Premier League helper with two front ends on one engine:
 
 - **FplBot web UI** (`fplbot web`): look up a team, get transfer suggestions for the next
@@ -72,7 +74,7 @@ the app and your OpenAI key.
 
 ## Deploying (Vercel)
 
-Vercel runs the FastAPI app directly (`[tool.vercel]` in `pyproject.toml`, Python 3.12).
+Production is <https://fpl-bot-five.vercel.app>, deployed from `main`. Vercel runs the FastAPI app directly (`[tool.vercel]` in `pyproject.toml`, Python 3.12).
 Import the repo and set:
 
 | Variable | Value |
@@ -122,10 +124,10 @@ question.
   (dry run). Live submission hasn't been used.
 - Projections beat FPL's own expected points on average error in a backtest of past
   gameweeks. That is not true of every gameweek or every measure.
-- Web UI: runs locally. Not deployed yet.
+- Web UI: deployed on Vercel (link above).
 - Chips: the web UI offers all four. Free Hit is solved for one gameweek only, and the CLI
   solver doesn't model the squad reverting afterwards.
-- Not yet: price-change timing, deployment.
+- Not yet: price-change timing. Open bugs are listed in `HANDOFF.md`.
 
 See `HANDOFF.md` for the project's current state, and `docs/research/report.md` for the
 research and roadmap.
