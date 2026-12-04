@@ -75,7 +75,20 @@ body.on-results header { display: none; }
 .topbar button { width: 76px; flex: none; background: transparent; color: #fff; border-color: rgba(255,255,255,0.5); }
 #loading { text-align: center; padding: 32px 14px; }
 #loading.error { background: #fdecee; color: var(--out); }
-#loading.error .spinner { display: none; }
+#loading.error .spinner, #loading.error .checklist { display: none; }
+.checklist { list-style: none; margin: 0; padding: 0; }
+.checklist li { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-weight: 600; }
+.checklist .mark { display: block; flex: none; width: 18px; height: 18px; line-height: 18px; text-align: center; color: var(--muted); }
+.checklist .done .mark { color: var(--in); font-weight: 800; }
+.checklist .active .mark { border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite; }
+#loading .checklist { display: inline-block; text-align: left; margin-bottom: 18px; }
+/* empty pitch shown while the squad is on its way */
+.ghost { display: block; width: 19.2%; max-width: 100px; }
+.ghost::before, .ghost::after { content: ""; display: block; margin: 0 auto; background: rgba(255,255,255,0.4); border-radius: 6px; animation: fade 1.4s ease-in-out infinite; }
+.ghost::before { width: 40px; height: 36px; margin-bottom: 2px; }
+.ghost::after { height: 50px; }
+.bench .ghost::before, .bench .ghost::after { background: rgba(55,0,60,0.15); }
+@keyframes fade { 50% { opacity: 0.45; } }
 .spinner { width: 38px; height: 38px; margin: 0 auto; border: 4px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* draws the eye to the new player until someone has tapped a card once */
@@ -83,7 +96,7 @@ body:not(.has-tapped) #after .player.in .plate { animation: pulse 1.2s ease-in-o
 @keyframes pulse { 50% { outline-width: 7px; outline-color: #fff; } }
 .see { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .see button { font-size: 13px; padding: 6px 8px; }
-@media (prefers-reduced-motion: reduce) { body:not(.has-tapped) #after .player.in .plate, .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { body:not(.has-tapped) #after .player.in .plate, .spinner, .checklist .active .mark, .ghost::before, .ghost::after { animation: none; } }
 
 .pitch { position: relative; border-radius: 12px 12px 0 0; padding: 10px 2px; overflow: hidden;
   background: repeating-linear-gradient(180deg, #1f8a4c 0 56px, #1c8046 56px 112px); }
@@ -169,7 +182,7 @@ dialog::backdrop { background: rgba(20, 8, 32, 0.6); }
 
 @media (max-width: 560px) {
   .lookup-grid { grid-template-columns: 1fr; }
-  .shirt { width: 34px; height: 31px; }
+  .shirt, .ghost::before { width: 34px; height: 31px; }
   .plate { font-size: 10px; }
   .badge.cap { right: 0; }
   .badge.flag { left: 0; }

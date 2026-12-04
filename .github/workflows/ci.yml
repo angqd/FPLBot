@@ -1,0 +1,29 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # gitleaks scans the history
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[web,dev]"
+      - name: Tests
+        run: |
+          python tests/make_fixture.py
+          pytest -q
+      - name: JavaScript syntax
+        run: node --check fplbot/web/static/app.js
+      - name: Secret scan
+        env: { V: "8.30.1" }
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner .

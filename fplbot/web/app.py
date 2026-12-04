@@ -45,6 +45,10 @@ def create_app(engine: Engine | None = None, llm=None) -> FastAPI:
         log.warning("FPL request failed: %s", e)
         return JSONResponse({"detail": "Couldn't reach FPL. It may be updating; try again shortly."}, status_code=502)
 
+    @app.get("/api/warm")
+    def warm():
+        return engine.warm()
+
     @app.get("/api/league/{league_id}")
     def league(league_id: ID):
         return engine.league(league_id)

@@ -1,7 +1,12 @@
 """Web UI backend, end to end through the HTTP API on synthetic data. Only FPL and the LLM are faked."""
+import copy
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
@@ -9,10 +14,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from fplbot import config  # noqa: E402
 from fplbot.config import load_config  # noqa: E402
+from fplbot.data import fpl_client  # noqa: E402
+from fplbot.data.fpl_client import MAX_IN_FLIGHT, FPLClient  # noqa: E402
+from fplbot.data.minutes import attach_minute_history  # noqa: E402
 from fplbot.model.team_strength import parse_results_csv  # noqa: E402
 from fplbot.web.app import create_app  # noqa: E402
 from fplbot.web.engine import Engine  # noqa: E402
-from fplbot.web.team_state import free_transfers, purchase_prices, selling_price  # noqa: E402
+from fplbot.web.team_state import free_transfers, load_team, purchase_prices, selling_price  # noqa: E402
 from tests import make_fixture  # noqa: E402
 
 ENTRY = 42
@@ -177,6 +185,162 @@ def test_llm_gets_facts_without_user_text_and_bad_reply_falls_back(monkeypatch, 
     assert logged[0]["output"]["headline"] == body["headline"] and "error" not in logged[0]
     errors = [line.get("error", "") for line in logged[1:]]
     assert "aren't about" in errors[0] and "don't match" in errors[1] and "response status" in errors[2]
+
+
+# Warm-up and parallel fetching.
+
+class SlowFPL(FakeFPL):
+    """Takes a moment over each request and notes who asked for what, and how many at once."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls, self.busy, self.peak, self.broken = [], 0, 0, set()
+        self._count = threading.Lock()
+        for f in self.fx:
+            f["finished"] = f["event"] <= 12
+
+    def _slow(self, name, key, answer):
+        with self._count:
+            self.calls.append((name, key))
+            self.busy += 1
+            self.peak = max(self.peak, self.busy)
+        try:
+            time.sleep(0.02)
+            if (name, key) in self.broken:
+                raise httpx.ConnectError("down")
+            return answer()
+        finally:
+            with self._count:
+                self.busy -= 1
+
+    def bootstrap(self):
+        return self._slow("bootstrap", None, lambda: self.bs)
+
+    def live(self, gw):
+        return self._slow("live", gw, lambda: FakeFPL.live(self, gw))
+
+    def element_summary(self, pid):
+        return self._slow("element_summary", pid, lambda: FakeFPL.element_summary(self, pid))
+
+    def entry(self, entry):   # joined late, so every owned player needs his price history
+        return {**FakeFPL.entry(self, entry), "started_event": 8}
+
+    def asked(self, name):
+        return [k for n, k in self.calls if n == name]
+
+
+def slow_engine(monkeypatch, tmp_path, fpl):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    return Engine(client=fpl, cfg=load_config().raw,
+                  results=parse_results_csv(make_fixture.make_results().to_csv(index=False)))
+
+
+def test_warm_loads_the_shared_data_once(monkeypatch, tmp_path):
+    fpl = SlowFPL()
+    api = TestClient(create_app(slow_engine(monkeypatch, tmp_path, fpl)))
+    fpl.broken = {("bootstrap", None)}
+    down = api.get("/api/warm")
+    assert down.status_code == 502 and "Couldn't reach FPL" in down.json()["detail"]
+    fpl.broken, fpl.calls = set(), []
+    with ThreadPoolExecutor(4) as pool:
+        replies = list(pool.map(lambda path: api.get(path), ["/api/warm"] * 3 + [f"/api/team/{ENTRY}"]))
+    assert all(r.status_code == 200 for r in replies)
+    assert replies[0].json() == {"gw": replies[3].json()["gw"]}
+    assert len(fpl.asked("bootstrap")) == 1 and sorted(fpl.asked("live")) == list(range(1, 13))
+
+
+def test_league_lookup_does_not_wait_for_a_warm_up(monkeypatch, tmp_path):
+    started, release = threading.Event(), threading.Event()
+
+    class Stuck(FakeFPL):
+        def bootstrap(self):
+            started.set()
+            assert release.wait(10)
+            return self.bs
+
+    engine = slow_engine(monkeypatch, tmp_path, Stuck())
+    with ThreadPoolExecutor(2) as pool:
+        warming = pool.submit(engine.warm)
+        assert started.wait(5)
+        try:
+            assert pool.submit(engine.league, 7).result(timeout=5)["name"] == "Mates"
+        finally:
+            release.set()
+        assert warming.result(timeout=10)["gw"]
+
+
+def test_parallel_minutes_match_one_at_a_time_and_fall_back(monkeypatch, tmp_path):
+    def run(fpl, cache):
+        bs = copy.deepcopy(fpl.bs)
+        ok = attach_minute_history(fpl, bs, fpl.fx, cache_dir=tmp_path / cache)
+        return ok, [p.get("minute_history") for p in bs["elements"]]
+
+    fpl = SlowFPL()
+    for event in fpl.bs["events"]:
+        event["data_checked"] = event["id"] <= 5
+    parallel = run(fpl, "a")
+    weeks = fpl.asked("live")
+    assert parallel[0] and 1 < fpl.peak <= MAX_IN_FLIGHT and len(weeks) > MAX_IN_FLIGHT
+    with monkeypatch.context() as m:
+        m.setattr(fpl_client, "MAX_IN_FLIGHT", 1)
+        assert run(fpl, "b") == parallel
+    fpl.calls = []
+    assert run(fpl, "a") == parallel                              # final weeks come from disk
+    assert sorted(fpl.asked("live")) == [g for g in sorted(weeks) if g > 5]
+    fpl.broken = {("live", sorted(weeks)[0])}
+    ok, histories = run(fpl, "c")
+    assert not ok and set(map(str, histories)) == {"None"} and fpl.busy == 0
+
+
+def test_parallel_price_histories_and_cards(monkeypatch, tmp_path):
+    fpl = SlowFPL()
+    engine = slow_engine(monkeypatch, tmp_path, fpl)
+    team = load_team(fpl, fpl.bs, ENTRY, 13)
+    assert sorted(fpl.asked("element_summary")) == sorted(fpl.picks) and 1 < fpl.peak <= MAX_IN_FLIGHT
+    with monkeypatch.context() as m:
+        m.setattr(fpl_client, "MAX_IN_FLIGHT", 1)
+        assert load_team(fpl, fpl.bs, ENTRY, 13) == team
+
+    result = engine.suggest(ENTRY, free_transfers=1)
+    result["team"]["players"][0]["news"] = result["team"]["players"][1]["news"] = "knock"
+    fpl.calls, fpl.peak = [], 0
+    cards = engine.cards_for(result)
+    assert sorted(fpl.asked("element_summary")) == sorted(cards) and 1 < fpl.peak <= MAX_IN_FLIGHT
+    fpl.calls = []
+    assert engine.cards_for(result) == cards and not fpl.calls    # histories were cached
+    alone = slow_engine(monkeypatch, tmp_path, fpl)
+    assert {pid: alone.card(pid) for pid in cards} == cards
+
+    fpl.broken = {("element_summary", fpl.picks[3])}
+    api = TestClient(create_app(slow_engine(monkeypatch, tmp_path, fpl)))
+    assert api.get(f"/api/team/{ENTRY}").status_code == 502 and fpl.busy == 0
+
+
+def test_client_paces_threads_caps_requests_and_retries(monkeypatch):
+    starts, tokens, seen = [], ["old", "new"], []
+    count, busy, peak = threading.Lock(), [0], [0]
+
+    def answer(request):
+        with count:
+            starts.append(time.monotonic())
+            busy[0] += 1
+            peak[0] = max(peak[0], busy[0])
+        time.sleep(0.15)
+        with count:
+            busy[0] -= 1
+        if "my-team" in request.url.path:
+            seen.append(request.headers["X-API-Authorization"])
+            return httpx.Response(401 if len(seen) == 1 else 200, json={})
+        return httpx.Response(200, json={})
+
+    auth = SimpleNamespace(access_token=lambda: tokens[0], invalidate=lambda: tokens.pop(0))
+    client = FPLClient(auth=auth, min_interval=0.02)
+    client._http = httpx.Client(base_url=fpl_client.BASE, transport=httpx.MockTransport(answer))
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(client.element_summary, range(12)))
+    gaps = [b - a for a, b in zip(sorted(starts), sorted(starts)[1:])]
+    assert peak[0] == MAX_IN_FLIGHT and min(gaps) > 0.01 and starts[-1] - starts[0] < 12 * 0.15
+    assert client.my_team(1) == {} and seen == ["Bearer old", "Bearer new"]
 
 
 # Unit tables: budget and free-transfer maths, where edge cases are hard to reach from outside.

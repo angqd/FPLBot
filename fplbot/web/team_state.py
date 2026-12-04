@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from fplbot.data.fpl_client import fetch_all
+
 TRANSFER_CHIPS = ("wildcard", "freehit")
 CHIP_NAMES = {"wildcard": "Wildcard", "freehit": "Free Hit", "bboost": "Bench Boost", "3xc": "Triple Captain"}
 
@@ -59,12 +61,15 @@ def available_chips(bootstrap: dict, used: list[dict], next_gw: int) -> list[str
 def purchase_prices(element_ids: list[int], transfers: list[dict], chips: list[dict], started: int,
                     elements: dict[int, dict], element_history) -> dict[int, int]:
     """Price paid for each owned player: the latest permanent transfer in, otherwise the price
-    in the manager's first GW. `element_history(id)` returns element-summary history rows."""
+    in the manager's first GW. `element_history(id)` returns element-summary history rows and
+    is called from several threads."""
     free_hit = {c["event"] for c in chips if c["name"] == "freehit"}
     bought: dict[int, int] = {}
     for t in sorted(transfers, key=lambda t: t["time"]):
         if t["event"] not in free_hit:
             bought[t["element_in"]] = t["element_in_cost"]
+    # only players owned since a late first GW need their price history
+    histories = fetch_all(element_history, [pid for pid in element_ids if pid not in bought and started > 1])
     out = {}
     for pid in element_ids:
         if pid in bought:
@@ -75,7 +80,7 @@ def purchase_prices(element_ids: list[int], transfers: list[dict], chips: list[d
         if started <= 1:
             out[pid] = season_start
             continue
-        rows = sorted((r for r in element_history(pid) if r["round"] >= started), key=lambda r: r["round"])
+        rows = sorted((r for r in histories[pid] if r["round"] >= started), key=lambda r: r["round"])
         out[pid] = rows[0]["value"] if rows else season_start
     return out
 

@@ -1,6 +1,7 @@
 """CLI state parsing, offline loading and profile selection. No network."""
 import gzip
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -184,7 +185,9 @@ def test_auth_writes_rotated_token_to_selected_env(tmp_path, isolated_env):
 
 def test_cli_profile_missing_env_file_errors(isolated_env):
     r = CliRunner().invoke(cli.app, ["--profile", "definitely-not-a-profile-xyz", "draft", "--offline", "tests/fixtures"])
-    assert r.exit_code == 2 and "does not exist" in r.output
+    # in CI the error box is coloured and wraps, so compare its words only
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m|[│╭╮╰╯─]", " ", r.output).split())
+    assert r.exit_code == 2 and "does not exist" in text, r.output
 
 
 # ---- scripts/viability_check.py profile selection ----------------------------

@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 from fplbot import config
+from fplbot.data.fpl_client import fetch_all
 
 log = logging.getLogger(__name__)
 
@@ -43,8 +44,8 @@ def attach_minute_history(client, bootstrap: dict, fixtures: list[dict], cache_d
         for team in (fx["team_h"], fx["team_a"]):
             played.setdefault(fx["event"], {}).setdefault(team, []).append((fx.get("kickoff_time") or "")[:10])
     try:
-        weeks = {gw: _gw_stats(client, gw, bool(events.get(gw, {}).get("data_checked")),
-                               cache_dir / f"{season}_gw{gw}.json") for gw in sorted(played)}
+        weeks = fetch_all(lambda gw: _gw_stats(client, gw, bool(events.get(gw, {}).get("data_checked")),
+                                               cache_dir / f"{season}_gw{gw}.json"), sorted(played))
     except Exception as e:  # noqa: BLE001 - recency is an improvement, not a requirement
         log.warning("recent minutes unavailable, using season totals (%s: %s)", type(e).__name__, e)
         return False

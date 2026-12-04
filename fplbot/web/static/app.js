@@ -110,6 +110,26 @@ const store = {
   set(key, value) { try { localStorage.setItem(`fplbot.${key}`, value); } catch { /* private mode */ } },
 };
 
+// ---- loading progress ----------------------------------------------------
+
+// Fetch the shared data as soon as the page opens. Resolves to whether it worked; if it didn't,
+// the next team request loads the data itself and shows any error.
+let warm = api("/api/warm").then(() => true, () => false);
+
+function step(id, state) {
+  const item = $(`step-${id}`);
+  item.className = state;
+  item.firstElementChild.textContent = state === "done" ? "✓" : state === "active" ? "" : "○";
+}
+
+function emptyPitch() {
+  const spots = (n) => Array.from({ length: n }, () => el("span", { className: "ghost" }));
+  return [el("div", { className: "pitch" }, ...[1, 4, 4, 2].map((n) => el("div", { className: "line" }, ...spots(n)))),
+    el("div", { className: "bench" }, ...spots(4))];
+}
+
+$("skeleton").append(...emptyPitch());
+
 // ---- player cards --------------------------------------------------------
 
 const cards = new Map();
@@ -256,9 +276,22 @@ async function showTeam(id, button) {
   $("team-section").hidden = true;
   result = null;
   resultKey = null;
-  await busy(button, "Loading your squad… the first load can take a few seconds.", async () => {
+  pending = null;   // drop any suggestion still being solved for the previous team
+  status("");
+  if (button) button.disabled = true;
+  step("data", "active");
+  step("squad", "waiting");
+  $("progress").hidden = false;
+  try {
+    // Waiting for the warm-up first means a cold server loads the shared data only once.
+    const warmed = await warm;
+    if (mine !== loading) return;
+    if (warmed) step("data", "done");
+    step("squad", "active");
     const loaded = await api(`/api/team/${id}`);
     if (mine !== loading) return;
+    warm = Promise.resolve(true);   // a squad can't load without the data
+    $("progress").hidden = true;
     team = loaded;
     $("league").hidden = true;
     $("found-name").textContent = team.team_name;
@@ -279,7 +312,13 @@ async function showTeam(id, button) {
     $("team-section").hidden = false;
     store.set("team", id);
     history.replaceState(null, "", `?team=${id}`);
-  });
+  } catch (e) {
+    if (mine !== loading) return;   // a newer load owns the screen
+    $("progress").hidden = true;
+    status(e.message, true);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 // ---- screens -------------------------------------------------------------
@@ -467,7 +506,7 @@ async function suggest() {
   $("results").hidden = true;
   $("loading").hidden = false;
   $("loading").classList.remove("error");
-  $("loading-text").textContent = "Crunching the numbers…";
+  $("loading-text").textContent = "Testing transfer combinations…";
   $("asked").textContent = "";
   $("results-title").textContent = "Your suggestions";
   try {

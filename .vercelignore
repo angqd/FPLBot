@@ -1,0 +1,17 @@
+# Never upload secrets, local data or things the web app doesn't need.
+.env
+.env.*
+/.venv
+/.claude
+/.github
+/.pytest_cache
+/data
+/docs
+/scripts
+/tests
+/tracking
+/VIABILITY_LOG.md
+/HANDOFF.md
+/fplbot.egg-info
+**/__pycache__
+**/*.sqlite
