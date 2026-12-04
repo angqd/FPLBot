@@ -113,6 +113,12 @@ Write each result into the "Viability results" table below as you go.
     them into a small typed rule schema that becomes solver constraints or penalties; the solver still
     picks players. Report the points each rule costs. Fits Phase 4 next to the news extractor.
 
+## Open bugs
+- Loading spinner stayed still on the first Vercel preview (reported 2026-12-04). Likely cause, not
+  confirmed: `style.css` turns animations off under `prefers-reduced-motion` (iPhone Reduce Motion).
+- Possible: the solver adds a free transfer the week after a Wildcard / Free Hit; third-party guides
+  say the banked count is only kept. See Gotchas.
+
 ## Gotchas
 - Open: finding your ID needs the FPL website in a browser (the app shows no address). Ideas: shared league link (built), or read a team screenshot with a vision model.
 - Minutes are recency-weighted since 2026-12-04 (`data/minutes.py` adds per-GW minutes from `event/{gw}/live/`; offline runs fall back to season totals). Side effect: nailed starters project a few minutes lower.
