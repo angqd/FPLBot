@@ -1,0 +1,22 @@
+/* "How the model works" page; loaded after style.css */
+.how header h1, .how h2, .how h3 { font-family: var(--font-head, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif); }
+.how { font-family: var(--font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif); overflow-wrap: break-word; }
+.how header h1 { font-size: 24px; }
+
+.how .back { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--brand); border-radius: 8px; background: #fff; color: var(--brand); font-weight: 600; text-decoration: none; }
+.how header .back { margin-top: 6px; background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.5); }
+.how .back:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.how .card p { margin: 8px 0; }
+.how .card h2 { margin-bottom: 8px; }
+.how .card h3 { margin: 18px 0 6px; }
+.how .card > :last-child { margin-bottom: 0; }
+.how ul { margin: 8px 0; padding-left: 20px; }
+.how li { margin-bottom: 6px; }
+.how dl { margin: 0; }
+.how dt { font-weight: 700; margin-top: 8px; }
+.how dd { margin: 2px 0 0; }
+.how .card .formula { background: #fff; border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 10px; font-weight: 600; font-size: 14px; }
+.how sup { line-height: 0; }
+.how .card .gut { background: #ffe9a8; color: #3a2b00; border-radius: 8px; padding: 10px 12px; font-weight: 600; text-align: center; }
+.how .bottom { text-align: center; }

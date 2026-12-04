@@ -117,6 +117,8 @@ class Engine:
         return {
             "entry": t.entry, "team_name": t.team_name, "manager": t.manager, "gw": world["gw"],
             "deadline": world["deadline"], "squad_gw": t.squad_gw, "bank": t.bank / 10,
+            # last gameweek the projections and the transfer plan look at (fewer near the season's end)
+            "last_gw": max(int(c[3:]) for c in world["proj"].columns if c.startswith("xp_") and c != "xp_total"),
             "free_transfers": t.free_transfers, "players": players, "notes": t.notes,
             "chips": [{"code": c, "name": CHIP_NAMES.get(c, c)} for c in t.chips],
             "xp": round(sum(p["xp"] * (2 if p["captain"] else 1) for p in players if not p["bench"]), 1),

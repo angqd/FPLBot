@@ -29,6 +29,9 @@ ENTRY = 42
 class FakeFPL:
     def __init__(self):
         self.bs, self.fx = make_fixture.make()
+        for f in self.fx:
+            if f["event"] < make_fixture.NEXT_GW:
+                f.update(finished=True, kickoff_time=f"2026-09-{f['event']:02d}T14:00:00Z")
         self.bs["chips"] = [{"name": n, "start_event": 1, "stop_event": 19} for n in ("wildcard", "bboost")]
         # a cheap legal squad: shape 2/5/5/3, one player per club
         self.picks, clubs, position = [], set(), 1
@@ -39,6 +42,9 @@ class FakeFPL:
                     self.picks.append(p["id"])
                     clubs.add(p["team"])
                     count -= 1
+        # the last squad player was an ever-present on season totals, until `live` benches him
+        next(p for p in self.bs["elements"] if p["id"] == self.picks[-1]).update(
+            minutes=1080, starts=12, status="a", news="", chance_of_playing_next_round=None)
 
     def bootstrap(self):
         return self.bs
@@ -63,7 +69,7 @@ class FakeFPL:
         return []
 
     def live(self, gw):
-        # everyone played 90 until their last three weeks on the bench: only player 1 of the squad
+        # everyone played 90 every week, except the last squad player: benched from GW10
         return {"elements": [{"id": p["id"], "stats": {"minutes": 0 if p["id"] == self.picks[-1] and gw >= 10 else 90,
                                                       "starts": 0 if p["id"] == self.picks[-1] and gw >= 10 else 1}}
                              for p in self.bs["elements"]]}
@@ -118,7 +124,7 @@ def test_lookup_then_suggest(client, monkeypatch):
 def test_recent_benching_lowers_expected_minutes(client):
     players = client.get(f"/api/team/{ENTRY}").json()["players"]
     benched = players[-1]["id"]
-    assert client.get(f"/api/player/{benched}").json()["xmins"] < 40
+    assert client.get(f"/api/player/{benched}").json()["xmins"] < 60   # over 80 on season totals alone
 
 
 def test_selling_chosen_players(client):

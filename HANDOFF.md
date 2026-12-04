@@ -22,9 +22,10 @@ Phases 0-2 of the roadmap in `docs/research/report.md` are done. Everything runs
 | Executor (`execute/executor.py`) | Payload shapes match the web app. `dry_run: true`. Never submitted. |
 | Web UI (`fplbot/web/`, `fplbot web`) | Local only, 2026-12-04. FastAPI + static page; squad/FT/selling prices rebuilt from public endpoints (not yet checked against authenticated `my-team`). Tap-to-open player cards, AI explanation only (OpenAI `gpt-6-luna`; second opinion removed 2026-12-04 because its pick and text could disagree), two screens (setup, results; `#results` for back navigation), phone layout with Before/After switch, side by side from 900px, league name search + share link. Squad shows first with a sell picker (`cfg["sell"]`), DefCon on player cards, line-up/formation changes listed per option. AI calls: `store=True` at OpenAI + `data/logs/ai.jsonl` (not available on a read-only host such as Vercel). Deployed (see Vercel row). |
 | Vercel | Config and `ci.yml` added 2026-12-04 (no invite code, user's call). Cold start: parallel FPL fetches (max 5), `/api/warm` on page load, progress checklist. Results CSVs are not bundled (football-data.co.uk reuse not clearly permitted). Deployed 2026-12-04 at https://fpl-bot-five.vercel.app from `main` (PR #1); user tested the preview: suggestions work, cold start short. Memory and CPU use there not yet checked. `weekly.yml` stays local. |
+| Web UI polish (branch `ui-polish`) | 2026-12-04: new header, model page `static/how.html`, self-hosted Space Grotesk + Inter (`static/fonts/`), spacing fixes. Checked with headless Chrome at phone and desktop widths; not yet on a Vercel preview. |
 | LLM judge (`judge/llm_judge.py`) | Written, untested. Off by default. Phase 4. |
 | Scheduling | **Open question.** `.github/workflows/weekly.yml` is kept local only (gitignored, schedule commented out). Choose cron, GitHub Actions or manual before shadow mode. Only one place may hold the refresh token, because it rotates. |
-| Tests | 61 pass: `python tests/make_fixture.py && pytest -q` |
+| Tests | 85 pass: `python tests/make_fixture.py && pytest -q` |
 
 `VIABILITY_LOG.md` (local only, gitignored) holds the dated evidence for every check.
 
@@ -114,15 +115,16 @@ Write each result into the "Viability results" table below as you go.
     picks players. Report the points each rule costs. Fits Phase 4 next to the news extractor.
 
 ## Open bugs
-- Loading spinner stayed still on the first Vercel preview (reported 2026-12-04). Likely cause, not
-  confirmed: `style.css` turns animations off under `prefers-reduced-motion` (iPhone Reduce Motion).
-- Possible: the solver adds a free transfer the week after a Wildcard / Free Hit; third-party guides
-  say the banked count is only kept. See Gotchas.
+- None known. Fixed on `ui-polish` (2026-12-04), awaiting the user's check before merge: page 1 says
+  what the app is; planning window and score explained briefly; `how.html` model page; new fonts and
+  tighter spacing; loading spinner fades under Reduce Motion (the Mac had it on); saved free
+  transfers are no longer +1 after a Wildcard / Free Hit.
+- Minor: long player names are cut off on pitches narrower than about 360px.
 
 ## Gotchas
 - Open: finding your ID needs the FPL website in a browser (the app shows no address). Ideas: shared league link (built), or read a team screenshot with a vision model.
 - Minutes are recency-weighted since 2026-12-04 (`data/minutes.py` adds per-GW minutes from `event/{gw}/live/`; offline runs fall back to season totals). Side effect: nailed starters project a few minutes lower.
-- Solver gives +1 FT the GW after a Wildcard/Free Hit; third-party rule guides say the banked count is just kept (official page silent). `web/team_state.free_transfers` uses "kept".
+- Saved free transfers are kept (no +1) the GW after a Wildcard/Free Hit, in both the solver and `web/team_state.free_transfers`. Based on third-party guides; no official 2026/27 wording found.
 - Cloud sandbox couldn't reach fantasy.premierleague.com — use `--offline tests/fixtures` there.
 - On synthetic data the bot rolls for several GWs: player quality is static and the draft is
   already optimal for the window. Don't "fix" that; judge rolling behaviour on real data.

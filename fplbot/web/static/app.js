@@ -63,6 +63,12 @@ function pitch(players, marks = new Map(), onTap = null) {
   return el("div", {}, field, el("div", { className: "bench" }, ...players.filter((p) => p.bench).map(draw)));
 }
 
+// "GW14–18", or just "GW38" when there is only one week to look at.
+const weeks = (first, last) => (last > first ? `GW${first}–${last}` : `GW${first}`);
+
+// Label for a player's projected points over every week the model looks at.
+const horizonLabel = () => (team.last_gw > team.gw ? `xP, next ${team.last_gw - team.gw + 1} GWs` : `xP, GW${team.gw}`);
+
 const stat = (value, label) => el("div", { className: "stat" }, el("b", {}, String(value)), el("span", {}, label));
 
 function status(message, isError = false) {
@@ -153,7 +159,7 @@ function cardBody(c) {
     el("h3", {}, c.name),
     el("p", { className: "muted" }, `${c.club} · £${c.price.toFixed(1)}m · owned by ${season.owned_percent ?? "?"}%`),
     c.news ? el("p", { className: "news" }, c.news) : "",
-    el("div", { className: "stats" }, stat(c.xp.toFixed(1), "xP next GW"), stat(c.xp_horizon.toFixed(1), "xP, coming matches"),
+    el("div", { className: "stats" }, stat(c.xp.toFixed(1), "xP next GW"), stat(c.xp_horizon.toFixed(1), horizonLabel()),
       stat(c.xmins, "expected mins"),
       c.defcon.threshold ? stat(c.defcon_xp.toFixed(1), "DefCon xP next GW") : ""),
     el("p", { className: "muted" }, c.defcon.threshold
@@ -192,7 +198,7 @@ async function openCard(id, name) {
 function versus(out, into) {
   const recent = (c, f) => c.recent.reduce((total, w) => total + f(w), 0);
   const rows = [
-    ["xP this week", (c) => c.xp, 1], ["xP, coming matches", (c) => c.xp_horizon, 1], ["Expected mins", (c) => c.xmins, 0], ["DefCon xP this week", (c) => c.defcon_xp, 1],
+    ["xP this week", (c) => c.xp, 1], [horizonLabel(), (c) => c.xp_horizon, 1], ["Expected mins", (c) => c.xmins, 0], ["DefCon xP this week", (c) => c.defcon_xp, 1],
     ["Mins, last 5", (c) => recent(c, (w) => w.minutes), 0], ["Points, last 5", (c) => recent(c, (w) => w.points), 0],
     ["xG + xA, last 5", (c) => recent(c, (w) => w.xg + w.xa), 2],
     ["DefCon hits, last 5", (c) => recent(c, (w) => w.defcon_hits), 0],
@@ -231,8 +237,8 @@ let team = null;
 let loading = 0;
 
 function showFinder(open) {
-  $("finder").hidden = !open;
-  $("found").hidden = open || !team;
+  $("lookup").hidden = !open;   // once a team is loaded its name and "Change" sit above the squad
+  $("change").hidden = open;
 }
 
 // ---- picking players to sell ---------------------------------------------
@@ -260,6 +266,13 @@ function renderSellSummary() {
     ? [el("b", {}, "Selling: "), ...chosen.map((p) => el("button", { type: "button", className: "chip", ariaLabel: `Keep ${p.name}`, onclick: () => toggleSell(p) }, `${p.name} ✕`)),
       problem ? el("span", {}, problem) : ""]
     : [el("span", { className: "muted" }, "No one picked to sell: we'll choose for you.")]));
+}
+
+// Which gameweeks the suggestions will be based on.
+function renderLooks() {
+  $("looks-text").textContent = $("chip").value === "freehit"
+    ? `Free Hit looks at the next gameweek (GW${team.gw}) only.`
+    : `Looks at ${weeks(team.gw, team.last_gw)}${team.last_gw > team.gw ? ", with nearer weeks counting more" : " only"}.`;
 }
 
 function renderSquad() {
@@ -294,7 +307,6 @@ async function showTeam(id, button) {
     $("progress").hidden = true;
     team = loaded;
     $("league").hidden = true;
-    $("found-name").textContent = team.team_name;
     showFinder(false);
     $("team-name").textContent = team.team_name;
     const deadline = new Date(team.deadline).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -309,6 +321,7 @@ async function showTeam(id, button) {
     selling.clear();
     squadMode = "stats";
     renderSquad();
+    renderLooks();
     $("team-section").hidden = false;
     store.set("team", id);
     history.replaceState(null, "", `?team=${id}`);
@@ -354,7 +367,9 @@ window.addEventListener("popstate", () => showScreen(location.hash === "#results
 // ---- suggestions ---------------------------------------------------------
 
 const signed = (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
-const ahead = () => (result.horizon === 1 ? "this week" : `over ${result.horizon} matches`);
+const lastLooked = () => (result.horizon === 1 ? result.gw : result.team.last_gw);
+const ahead = () => weeks(result.gw, lastLooked());
+const scoreNote = () => `Score ranks each option on projected points in ${ahead()}${lastLooked() > result.gw ? " (nearer weeks count more)" : ""}, compared with saving your transfer.`;
 
 function optionTitle(o) {
   if (o.roll) return "Save transfer";
@@ -436,6 +451,7 @@ function renderOption() {
       o.roll ? "" : stat(signed(o.gain), `score vs saving, ${ahead()}`),
       stat(`£${o.bank_after.toFixed(1)}m`, "bank after"),
       o.hit ? stat(`-${o.hit}`, "points hit") : ""),
+    el("p", { className: "key" }, scoreNote()),
     el("div", { className: "card narrow" }, ...moves, lineupNotes(o), later));
   const marks = (side, mark) => new Map(o.transfers.map((t) => [t[side].id, mark]));
   const after = marks("in", "in");
@@ -555,7 +571,11 @@ $("suggest-form").addEventListener("submit", (e) => {
 });
 $("mode").addEventListener("click", (e) => { if (e.target.dataset.mode) { squadMode = e.target.dataset.mode; renderSquad(); } });
 for (const id of ["ft", "chip", "hits"]) $(id).addEventListener("change", renderSellSummary);
-$("change").addEventListener("click", () => showFinder(true));
+$("chip").addEventListener("change", renderLooks);
+$("change").addEventListener("click", () => {
+  showFinder(true);
+  $("lookup").scrollIntoView({ block: "start" });
+});
 $("back").addEventListener("click", goBack);
 $("league-search").addEventListener("input", renderLeague);
 $("share").addEventListener("click", async () => {

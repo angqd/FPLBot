@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#37003c">
+  <title>How the model works · FplBot</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="how.css">
+  <script src="va.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body class="how">
+  <header>
+    <h1>How the model works</h1>
+    <p class="hook">Moneyball, for FPL</p>
+    <a class="back" href="./">‹ Back to FplBot</a>
+  </header>
+
+  <main class="narrow">
+    <section class="card">
+      <h2>1. The idea</h2>
+      <p>Moneyball was about picking players on numbers rather than reputation. FplBot tries the same with FPL:
+        estimate the points each player is likely to score, then look for the moves that add the most to your team
+        within the rules.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. What goes in</h2>
+      <ul>
+        <li><b>Official FPL data:</b> prices, fixtures, minutes and starts, injury flags and news, expected goals (xG,
+          how good a player's chances were), expected assists (xA), defensive work, saves and bonus points.</li>
+        <li><b>Match results from football-data.co.uk:</b> last season and this one, with goals, match xG where
+          available, and bookmakers' closing odds for matches <em>already played</em>.</li>
+        <li><b>Your team, from FPL's public pages:</b> squad, bank, selling prices, free transfers and chips.
+          No FPL login.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Rules the picker follows</h2>
+      <ul>
+        <li>15 players: 2 keepers, 5 defenders, 5 midfielders, 3 forwards. No more than 3 from one club.</li>
+        <li>A legal starting 11: 1 keeper, at least 3 defenders, 2 midfielders and 1 forward.</li>
+        <li>You can only spend your bank plus what your sales bring in. As in FPL, you keep only half of a price
+          rise (rounded down) when you sell.</li>
+        <li>Normally up to 2 transfers a week, or more if you have more free transfers saved. Saving them is an
+          option too, up to 5.</li>
+        <li>No -4 point hits unless you allow them.</li>
+        <li>Players you mark to sell must go.</li>
+      </ul>
+
+      <h3>Chips (you choose, it doesn't tell you when)</h3>
+      <dl>
+        <dt>Wildcard</dt>
+        <dd>Unlimited free transfers this week. Your saved free transfers are kept, with no extra one added the
+          following week.</dd>
+        <dt>Free Hit</dt>
+        <dd>Unlimited free transfers, judged on this week's points only, because your old squad comes back
+          afterwards.</dd>
+        <dt>Bench Boost</dt>
+        <dd>All 15 players count in full this week, so the bench matters when choosing.</dd>
+        <dt>Triple Captain</dt>
+        <dd>Only adds to this week's points total on screen. It doesn't change the transfers or captain picked.</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>4. The basic maths</h2>
+
+      <h3>Team strength</h3>
+      <p class="formula">team's expected goals = typical goals × home boost (if at home) × its attack ÷ opponent's defence</p>
+      <p>Attack and defence ratings are fitted to a mix of goals, xG and what the betting odds implied in past
+        matches. Recent matches count for more. Newly promoted clubs start with a below-average rating. A clean sheet
+        is more likely the fewer goals we expect the opponent to score:</p>
+      <p class="formula">clean sheet chance = e<sup>−G</sup></p>
+      <p>G is the opponent's expected goals, and e is about 2.72. So if G is 1, the chance is about 37%.</p>
+
+      <h3>Expected minutes</h3>
+      <p class="formula">minutes = chance of starting × minutes per start + chance of coming on × a typical substitute spell</p>
+      <p>The chances come from how often a player has played, with recent weeks counting for more, and are cut for injury
+        doubts and suspensions. For later weeks, it makes a rough guess at when they'll be back.</p>
+
+      <h3>Expected points</h3>
+      <p class="formula">expected points = playing time + goals and assists + clean sheet + defensive work + saves + bonus − goals conceded</p>
+      <p>Each part is the chance of something happening times the FPL points it earns, as far as it applies to their
+        position. Their xG, xA and other rates are adjusted for the fixture where relevant. With few minutes played,
+        they're pulled towards the average for players of the same position and similar price. A double gameweek adds
+        both matches; a blank scores zero.</p>
+
+      <h3>Choosing transfers</h3>
+      <p class="formula">plan score = weighted expected points − penalties + value of transfers still saved</p>
+      <p>It searches for the highest score over (usually) the next 5 gameweeks:</p>
+      <ul>
+        <li>Starters count in full, the captain twice, the bench only a little (10%).</li>
+        <li>Each week further away counts 15% less than the one before.</li>
+        <li>A hit costs 4 points. Every transfer also carries a small 0.5 penalty, to discourage pointless swaps
+          (not on a Free Hit).</li>
+        <li>A free transfer still saved at the end is worth 1 point.</li>
+      </ul>
+      <p>You see up to three transfer ideas, plus keeping your squad (unless you've marked players to sell), ranked by
+        this score. So the top one isn't always the one with the most points this week.</p>
+      <p>AI only writes the plain-English explanation. It never chooses or re-ranks the moves.</p>
+    </section>
+
+    <section class="card">
+      <h2>5. What it can't see</h2>
+      <ul>
+        <li>Late team news, leaked line-ups or a manager's plans.</li>
+        <li>Transfers you've made since the last deadline. Correct your free transfers and bank yourself, and check
+          the squad shown.</li>
+        <li>Bookmakers' view of the coming matches: the odds used are from past ones.</li>
+        <li>Future price changes.</li>
+        <li>Cards, own goals and penalty misses aren't estimated, and nor are extra points for penalty saves.</li>
+        <li>Luck. Expected points are averages, and any one week can go very differently.</li>
+      </ul>
+      <p class="gut">It's only a suggestion: go with your gut.</p>
+    </section>
+
+    <p class="bottom"><a class="back" href="./">‹ Back to FplBot</a></p>
+  </main>
+
+  <footer>
+    Unofficial; not affiliated with the Premier League.
+    <p class="made-by">Made by Angad Bawa ·
+      <a href="https://www.linkedin.com/in/angad-bawa-b0999b225/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://x.com/Angqdb" target="_blank" rel="noopener">X</a> ·
+      <a href="mailto:angadbawa02@gmail.com">Email</a><br>
+      <a href="https://github.com/angqd/FPLBot" target="_blank" rel="noopener">Code on GitHub</a></p>
+  </footer>
+</body>
+</html>
