@@ -103,7 +103,7 @@ def test_unlimited_first_gw_allows_many_free_transfers(data):
         _check_squad(g, team_of)
         assert g["hits"] == 0 and len(g["transfers_in"]) <= CFG["max_transfers_per_gw"]
         assert len(g["transfers_in"]) <= g["free_transfers"] <= CFG["max_free_transfers"]
-    assert wc["gameweeks"][1]["free_transfers"] <= 2  # banked 1 carries through the chip, +1
+    assert wc["gameweeks"][1]["free_transfers"] <= 1  # banked 1 is kept through the chip, no +1
 
     normal = solve(proj, SquadState(picks=picks, bank=bank, free_transfers=1), CFG)
     n0 = normal["gameweeks"][0]

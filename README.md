@@ -136,7 +136,6 @@ research and roadmap.
 
 - **Custom points predictor.** Our own predictor for player points, beyond the current
   expected-points model, judged against it with `fplbot backtest`.
-- **Maths page** in the web UI explaining how the projections work.
 - **AI second opinion,** only once its choice and its wording can be checked against each other.
 - **Easier team lookup,** for example reading a screenshot of a squad.
 

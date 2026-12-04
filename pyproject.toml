@@ -35,4 +35,4 @@ build-backend = "setuptools.build_meta"
 include = ["fplbot*"]
 
 [tool.setuptools.package-data]
-"fplbot.web" = ["static/*"]
+"fplbot.web" = ["static/*", "static/fonts/*"]

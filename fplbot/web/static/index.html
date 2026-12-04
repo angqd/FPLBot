@@ -4,29 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#37003c">
-  <title>FplBot · transfer suggestions</title>
+  <title>FplBot · Fantasy Premier League transfer &amp; line-up recommender</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2337003c'/%3E%3Cpath d='M10 7h13v4.5h-8v3h7V19h-7v6h-5z' fill='%2300e47c'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+  <script src="va.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
   <header>
-    <h1>FplBot</h1>
-    <p class="hook">Think like a bookie, not a pundit.</p>
-    <details>
-      <summary>How it works</summary>
-      <p>FplBot works like a betting model: it mixes bookmaker odds with behind-the-scenes match stats, such as
-        chance quality and playing time, to estimate what each player is likely to score. Then it finds your best
-        transfer, and AI explains it in plain English.</p>
-    </details>
-    <p class="warning">⚠️ It's a model, not a crystal ball. Go with your gut.</p>
+    <div class="brand">
+      <h1>FplBot</h1>
+      <p class="subtitle">Fantasy Premier League Bot</p>
+    </div>
+    <p class="pill">Transfer &amp; line-up recommender</p>
+    <p class="hook">A Moneyball approach to FPL. <span>Think like a bookie, not a pundit.</span></p>
+    <div class="header-foot">
+      <a href="how.html">How the model works</a>
+      <p class="warning">⚠️ Just a model: go with your gut.</p>
+    </div>
   </header>
 
   <main>
     <div id="screen-home">
       <section class="card narrow" id="lookup">
-        <div id="found" hidden>
-          <span>✓ <b id="found-name"></b></span>
-          <button type="button" id="change">Change</button>
-        </div>
         <div id="finder">
           <h2>Find your team</h2>
           <div class="lookup-grid">
@@ -84,7 +84,10 @@
       <section id="team-section" class="narrow" hidden>
         <div class="team-head">
           <div>
-            <h2 id="team-name"></h2>
+            <div class="team-title">
+              <h2 id="team-name"></h2>
+              <button type="button" id="change" aria-label="Change team">Change</button>
+            </div>
             <p id="team-sub" class="muted"></p>
           </div>
           <div class="stats" id="team-stats"></div>
@@ -115,6 +118,7 @@
           </label>
           <label class="check"><input id="hits" type="checkbox"> Allow extra transfers for -4 points</label>
           <button class="primary big">Get my transfers →</button>
+          <p id="looks" class="muted"><span id="looks-text"></span> <a href="how.html">How the model works</a></p>
           <ul id="notes" class="muted"></ul>
         </form>
       </section>
@@ -161,6 +165,11 @@
   <footer>
     Only a suggestion: go with your gut. Projections can't see late team news.
     Unofficial; not affiliated with the Premier League.
+    <p class="made-by">Made by Angad Bawa ·
+      <a href="https://www.linkedin.com/in/angad-bawa-b0999b225/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://x.com/Angqdb" target="_blank" rel="noopener">X</a> ·
+      <a href="mailto:angadbawa02@gmail.com">Email</a><br>
+      <a href="https://github.com/angqd/FPLBot" target="_blank" rel="noopener">Code on GitHub</a></p>
   </footer>
   <script src="app.js"></script>
 </body>
