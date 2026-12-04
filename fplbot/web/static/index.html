@@ -70,6 +70,17 @@
 
       <p id="status" class="narrow" role="status" hidden></p>
 
+      <section id="progress" class="narrow" hidden>
+        <div class="card">
+          <ul class="checklist" role="status">
+            <li id="step-data"><span class="mark"></span>FPL data and projections</li>
+            <li id="step-squad"><span class="mark"></span>Your squad</li>
+          </ul>
+          <small>The first load can take a few seconds.</small>
+        </div>
+        <div id="skeleton" aria-hidden="true"></div>
+      </section>
+
       <section id="team-section" class="narrow" hidden>
         <div class="team-head">
           <div>
@@ -116,8 +127,12 @@
       </nav>
       <p id="asked" class="key"></p>
       <div id="loading" class="card narrow" role="status" hidden>
+        <ul class="checklist">
+          <li class="done"><span class="mark">✓</span>Squad loaded</li>
+          <li class="done"><span class="mark">✓</span>Player projections</li>
+        </ul>
         <div class="spinner" aria-hidden="true"></div>
-        <p id="loading-text">Crunching the numbers…</p>
+        <p id="loading-text">Testing transfer combinations…</p>
       </div>
       <section id="results" hidden>
         <div id="tabs" role="tablist"></div>

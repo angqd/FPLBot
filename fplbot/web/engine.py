@@ -10,7 +10,7 @@ import pandas as pd
 
 from fplbot.config import load_config
 from fplbot.data import store
-from fplbot.data.fpl_client import FPLClient
+from fplbot.data.fpl_client import FPLClient, fetch_all
 from fplbot.data.minutes import attach_minute_history
 from fplbot.model.team_strength import fit_team_model
 from fplbot.model.xpts import model_config, project
@@ -24,14 +24,20 @@ class TTLCache:
     def __init__(self, ttl: float, size: int = 500):
         self.ttl, self.size, self.data = ttl, size, {}
 
-    def get(self, key, make):
+    def fresh(self, key) -> bool:
         hit = self.data.get(key)
-        if hit and time.monotonic() - hit[0] < self.ttl:
-            return hit[1]
-        value = make()
+        return bool(hit) and time.monotonic() - hit[0] < self.ttl
+
+    def put(self, key, value) -> None:
         if len(self.data) >= self.size:
             self.data.pop(next(iter(self.data)))
         self.data[key] = (time.monotonic(), value)
+
+    def get(self, key, make):
+        if self.fresh(key):
+            return self.data[key][1]
+        value = make()
+        self.put(key, value)
         return value
 
 
@@ -45,7 +51,7 @@ class Engine:
         self._teams = TTLCache(5 * 60)
         self._suggestions = TTLCache(30 * 60)
         self._histories = TTLCache(30 * 60, size=1000)
-        self._lock = threading.RLock()   # FPLClient and the caches are shared between requests
+        self._lock = threading.RLock()   # the caches are shared between requests
 
     # -- data -----------------------------------------------------------------
     def _world(self) -> dict:
@@ -63,13 +69,17 @@ class Engine:
                     "deadline": next(e["deadline_time"] for e in bs["events"] if e["id"] == gw)}
         return self._public.get("world", make)
 
+    def warm(self) -> dict:
+        """Load the shared data and projections ahead of the first real request."""
+        with self._lock:
+            return {"gw": self._world()["gw"]}
+
     def _team(self, world: dict, entry: int) -> TeamState:
         return self._teams.get((entry, world["gw"]),
                                lambda: load_team(self.client, world["bs"], entry, world["gw"]))
 
     def league(self, league_id: int) -> dict:
-        with self._lock:
-            data = self.client.league_standings(league_id)
+        data = self.client.league_standings(league_id)   # no lock: needn't wait for a warm-up
         entries = [{"entry": r["entry"], "team": r["entry_name"], "manager": r["player_name"]}
                    for r in data["standings"]["results"]]
         entries += [{"entry": r["entry"], "team": r["entry_name"],
@@ -123,9 +133,12 @@ class Engine:
         v = model_config(self.cfg["model"])["defcon"]["threshold"].get({2: "DEF", 3: "MID", 4: "FWD"}.get(pos))
         return int(v) if v else None
 
+    def _history(self, pid: int) -> list[dict]:
+        return self.client.element_summary(pid)["history"]
+
     def _recent(self, pid: int, threshold: int | None, n: int = 5) -> list[dict]:
         """Last `n` gameweeks played by the player's club (a double gameweek is summed)."""
-        rows = self._histories.get(pid, lambda: self.client.element_summary(pid)["history"])
+        rows = self._histories.get(pid, lambda: self._history(pid))
         weeks: dict[int, dict] = {}
         for r in rows:
             w = weeks.setdefault(r["round"], {"gw": r["round"], "points": 0, "minutes": 0, "xg": 0.0, "xa": 0.0,
@@ -180,7 +193,14 @@ class Engine:
         for o in result["options"]:
             ids |= {t[side]["id"] for t in o["transfers"] for side in ("out", "in")}
             ids |= {p["id"] for p in o["squad"] if p["captain"]}
-        return {pid: self.card(pid) for pid in sorted(ids)}
+        with self._lock:
+            known = self._world()["elements"]
+            missing = [pid for pid in sorted(ids) if pid in known and not self._histories.fresh(pid)]
+            # The workers only talk to FPL: they must not take the lock (we hold it while waiting)
+            # or touch the caches.
+            for pid, rows in fetch_all(self._history, missing).items():
+                self._histories.put(pid, rows)
+            return {pid: self.card(pid) for pid in sorted(ids)}
 
     # -- suggestions ----------------------------------------------------------
     def suggest(self, entry: int, chip: str | None = None, free_transfers: int | None = None,
